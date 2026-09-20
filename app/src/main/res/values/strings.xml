@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">AJ Print</string>
+    <string name="title_documents">Documents</string>
+    <string name="title_photos">Photos</string>
+    <string name="title_webpages">Webpages</string>
+    <string name="desc_documents">Print PDF files</string>
+    <string name="desc_photos">Print JPG, PNG images</string>
+    <string name="desc_webpages">Print directly from web</string>
+    <string name="status_printer_ready">Printer Ready</string>
+    <string name="status_paper_out">Paper Out!</string>
+    <string name="status_cover_open">Cover Open</string>
+    <string name="btn_print">Print</string>
+    <string name="error_no_file">No file selected</string>
+</resources>
