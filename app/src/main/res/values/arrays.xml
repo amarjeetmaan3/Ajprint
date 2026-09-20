@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="page_modes">
+        <item>All Pages</item>
+        <item>Odd Pages</item>
+        <item>Even Pages</item>
+        <item>Custom Range</item>
+        <item>Selected Pages</item>
+    </string-array>
+    <string-array name="paper_sizes">
+        <item>A4</item>
+        <item>Letter</item>
+        <item>Legal</item>
+        <item>58mm Roll (Thermal)</item>
+        <item>80mm Roll (Thermal)</item>
+    </string-array>
+    <string-array name="color_modes">
+        <item>Monochrome (B&amp;W)</item>
+        <item>Color</item>
+    </string-array>
+</resources>
