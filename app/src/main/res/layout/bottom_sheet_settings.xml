@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@android:color/white"
+    android:padding="20dp">
+
+    <!-- NokoPrint Style Settings Menu -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Print Settings"
+            android:textSize="22sp"
+            android:textStyle="bold"
+            android:layout_marginBottom="16dp"/>
+
+        <!-- 1. Copies -->
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Copies" android:textStyle="bold"/>
+        <EditText android:id="@+id/etCopies" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="number" android:text="1" />
+        <CheckBox android:id="@+id/cbCollate" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Collate Copies" android:checked="true"/>
+
+        <!-- 2. Pages -->
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Pages" android:textStyle="bold" android:layout_marginTop="12dp"/>
+        <Spinner android:id="@+id/spinnerPages" android:layout_width="match_parent" android:layout_height="wrap_content" android:entries="@array/page_modes"/>
+        
+        <!-- 3. Layout Options -->
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Size &amp; Layout" android:textStyle="bold" android:layout_marginTop="12dp"/>
+        <Spinner android:id="@+id/spinnerPaperSize" android:layout_width="match_parent" android:layout_height="wrap_content" android:entries="@array/paper_sizes"/>
+        <Spinner android:id="@+id/spinnerColor" android:layout_width="match_parent" android:layout_height="wrap_content" android:entries="@array/color_modes"/>
+
+        <!-- Final Print Action -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnConfirmPrint"
+            android:layout_width="match_parent"
+            android:layout_height="60dp"
+            android:text="CONFIRM &amp; PRINT"
+            android:layout_marginTop="24dp"/>
+    </LinearLayout>
+</ScrollView>
