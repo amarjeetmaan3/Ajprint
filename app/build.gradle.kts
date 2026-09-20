@@ -10,12 +10,18 @@ android {
     namespace = "com.ajprint.app"
     compileSdk = 34
 
-    signingConfigs {
-        create("releaseConfig") {
-            storeFile = file("../keystore/ajprint.jks")
-            storePassword = "ajprint_password"
-            keyAlias = "ajprint_alias"
-            keyPassword = "ajprint_password"
+    // 1. चेक करेगा कि keystore फाइल मौजूद है या नहीं
+    val keystoreFile = file("../keystore/ajprint.jks")
+    val hasKeystore = keystoreFile.exists()
+
+    if (hasKeystore) {
+        signingConfigs {
+            create("customConfig") {
+                storeFile = keystoreFile
+                storePassword = "ajprint_password"
+                keyAlias = "ajprint_alias"
+                keyPassword = "ajprint_password"
+            }
         }
     }
 
@@ -31,10 +37,14 @@ android {
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("releaseConfig")
+            if (hasKeystore) {
+                signingConfig = signingConfigs.getByName("customConfig")
+            }
         }
         debug {
-            signingConfig = signingConfigs.getByName("releaseConfig")
+            if (hasKeystore) {
+                signingConfig = signingConfigs.getByName("customConfig")
+            }
         }
     }
     compileOptions {
