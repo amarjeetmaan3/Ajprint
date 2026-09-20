@@ -1,8 +1,7 @@
 name: Build AJ Print APK
 
 on:
-  push:
-    branches: [ "main" ]
+  push: # यह अब main और master दोनों ब्रांच पर काम करेगा
   workflow_dispatch:
 
 jobs:
@@ -13,11 +12,11 @@ jobs:
     - uses: actions/checkout@v3
 
     - name: Set up JDK 17
-      uses: setup-java@v3
+      uses: actions/setup-java@v3
       with:
         java-version: '17'
         distribution: 'temurin'
-        cache: gradle
+        cache: 'gradle'
 
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
