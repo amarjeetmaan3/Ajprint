@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">AJ Print</string>
+    <string name="title_documents">दस्तावेज़</string>
+    <string name="title_photos">तस्वीरें</string>
+    <string name="title_webpages">वेबपेज</string>
+    <string name="desc_documents">PDF फाइलें प्रिंट करें</string>
+    <string name="desc_photos">JPG, PNG इमेज प्रिंट करें</string>
+    <string name="desc_webpages">सीधे वेब से प्रिंट करें</string>
+    <string name="status_printer_ready">प्रिंटर तैयार है</string>
+    <string name="status_paper_out">कागज़ खत्म हो गया!</string>
+    <string name="status_cover_open">ढक्कन खुला है</string>
+    <string name="btn_print">प्रिंट करें</string>
+    <string name="error_no_file">कोई फाइल नहीं चुनी गई</string>
+</resources>
