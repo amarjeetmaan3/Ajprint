@@ -4,55 +4,42 @@
     android:layout_height="match_parent"
     android:background="#E0E0E0">
 
-    <!-- Top Toolbar -->
-    <LinearLayout
-        android:id="@+id/toolbar"
+    <TextView
+        android:id="@+id/tvTitle"
         android:layout_width="match_parent"
-        android:layout_height="56dp"
+        android:layout_height="wrap_content"
+        android:text="@string/print_preview_title"
+        android:textSize="20sp"
+        android:textStyle="bold"
+        android:padding="16dp"
         android:background="#FFFFFF"
-        android:elevation="4dp"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:paddingHorizontal="16dp">
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Print Preview"
-            android:textSize="20sp"
-            android:textStyle="bold"
-            android:textColor="#333333"/>
-    </LinearLayout>
+        android:elevation="4dp"/>
 
-    <!-- Document Preview Area (Single Page preview for now) -->
     <ImageView
-        android:id="@+id/ivPreview"
+        android:id="@+id/previewImageView"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_below="@id/toolbar"
+        android:layout_below="@id/tvTitle"
         android:layout_above="@id/bottomBar"
         android:layout_margin="16dp"
-        android:scaleType="fitCenter"
         android:background="#FFFFFF"
-        android:elevation="2dp" />
+        android:scaleType="fitCenter"/>
 
-    <!-- Bottom Bar with Print Button -->
     <LinearLayout
         android:id="@+id/bottomBar"
         android:layout_width="match_parent"
-        android:layout_height="80dp"
+        android:layout_height="wrap_content"
         android:layout_alignParentBottom="true"
         android:background="#FFFFFF"
-        android:elevation="8dp"
-        android:gravity="center"
         android:padding="16dp">
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnPrintSettings"
+        <Button
+            android:id="@+id/btnPrint"
             android:layout_width="match_parent"
             android:layout_height="60dp"
-            android:text="@string/btn_print"
-            android:textSize="18sp"
-            android:textStyle="bold" />
+            android:text="@string/print_btn"
+            android:textSize="20sp"
+            android:textStyle="bold"
+            android:backgroundTint="#4CAF50"/>
     </LinearLayout>
-
 </RelativeLayout>
