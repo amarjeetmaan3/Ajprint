@@ -3,58 +3,50 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val autoVersionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
-val autoVersionName = "1.0.$autoVersionCode"
-
 android {
     namespace = "com.ajprint.app"
     compileSdk = 34
-
-    // 1. चेक करेगा कि keystore फाइल मौजूद है या नहीं
-    val keystoreFile = file("../keystore/ajprint.jks")
-    val hasKeystore = keystoreFile.exists()
-
-    if (hasKeystore) {
-        signingConfigs {
-            create("customConfig") {
-                storeFile = keystoreFile
-                storePassword = "ajprint_password"
-                keyAlias = "ajprint_alias"
-                keyPassword = "ajprint_password"
-            }
-        }
-    }
 
     defaultConfig {
         applicationId = "com.ajprint.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = autoVersionCode
-        versionName = autoVersionName
+        versionCode = 1
+        versionName = "1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        create("release") {
+            storeFile = file(System.getenv("KEYSTORE_FILE") ?: "ajprint.jks")
+            storePassword = System.getenv("STORE_PASSWORD")
+            keyAlias = System.getenv("KEY_ALIAS")
+            keyPassword = System.getenv("KEY_PASSWORD")
+        }
     }
 
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("release")
+        }
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            if (hasKeystore) {
-                signingConfig = signingConfigs.getByName("customConfig")
-            }
-        }
-        debug {
-            if (hasKeystore) {
-                signingConfig = signingConfigs.getByName("customConfig")
-            }
+            signingConfig = signingConfigs.getByName("release")
         }
     }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    
     kotlinOptions {
         jvmTarget = "17"
     }
+
     buildFeatures {
+        dataBinding = true
         viewBinding = true
     }
 }
@@ -64,5 +56,8 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.6.1")
     implementation("com.google.android.material:material:1.11.0")
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
+    
+    testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test.ext:junit:1.1.5")
+    androidTestImplementation("androidx.test.espresso:espresso-core:3.5.1")
 }
