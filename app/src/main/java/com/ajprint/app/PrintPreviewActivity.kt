@@ -1,81 +1,95 @@
 package com.ajprint.app
 
+import android.content.Context
 import android.net.Uri
 import android.os.Bundle
+import android.os.CancellationSignal
+import android.os.ParcelFileDescriptor
+import android.print.PageRange
+import android.print.PrintAttributes
+import android.print.PrintDocumentAdapter
+import android.print.PrintDocumentInfo
+import android.print.PrintManager
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
-import com.ajprint.app.databinding.ActivityPreviewBinding
-import com.ajprint.app.printing.PrintJobSettings
-import com.ajprint.app.printing.WifiPrintEngine
 import com.ajprint.app.utils.PdfRenderHelper
-import com.google.android.material.bottomsheet.BottomSheetDialog
+import java.io.FileOutputStream
 
 class PrintPreviewActivity : AppCompatActivity() {
 
-    private lateinit var binding: ActivityPreviewBinding
-    private var fileUri: Uri? = null
-    private var fileType: String? = null
-    private val printJobSettings = PrintJobSettings()
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        binding = ActivityPreviewBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        // setContentView(R.layout.activity_print_preview) // UI बनने के बाद अन-कमेंट करें
 
-        // Intent से URI रिसीव करना
-        val uriString = intent.getStringExtra("FILE_URI")
-        fileType = intent.getStringExtra("FILE_TYPE")
-
-        if (uriString != null) {
-            fileUri = Uri.parse(uriString)
-            loadPreview(fileUri!!)
-        } else {
-            Toast.makeText(this, getString(R.string.error_no_file), Toast.LENGTH_SHORT).show()
-            finish()
-        }
-
-        // Print बटन पर क्लिक करने से Bottom Sheet Settings खुलेगी
-        binding.btnPrintSettings.setOnClickListener {
-            showPrintSettingsBottomSheet()
+        val currentPdfUri: Uri? = intent.getParcelableExtra("FILE_URI")
+        
+        currentPdfUri?.let {
+            loadPreview(it)
+            // बाद में जब 'Print' बटन बनेगा, तब हम printDocument(it) कॉल करेंगे
         }
     }
 
     private fun loadPreview(uri: Uri) {
-        if (fileType == "PDF") {
-            val renderHelper = PdfRenderHelper(this)
-            val bitmap = renderHelper.generatePreviewBitmap(uri)
+        try {
+            val parcelFileDescriptor = contentResolver.openFileDescriptor(uri, "r")
+            val renderer = PdfRenderHelper(this)
+            
+            // 0 का मतलब PDF का पहला पेज
+            val bitmap = renderer.generatePreviewBitmap(parcelFileDescriptor, 0)
+            
             if (bitmap != null) {
-                binding.ivPreview.setImageBitmap(bitmap)
-            } else {
-                Toast.makeText(this, "Failed to load PDF preview", Toast.LENGTH_SHORT).show()
+                // प्रीव्यू इमेज लोड करने का लॉजिक
             }
-        } else {
-            // इमेज को सीधा लोड करें
-            binding.ivPreview.setImageURI(uri)
+        } catch (e: Exception) {
+            Toast.makeText(this, "Preview failed: ${e.message}", Toast.LENGTH_SHORT).show()
         }
     }
 
-    private fun showPrintSettingsBottomSheet() {
-        val bottomSheetDialog = BottomSheetDialog(this)
-        bottomSheetDialog.setContentView(R.layout.bottom_sheet_settings)
+    fun printDocument(uri: Uri) {
+        val printManager = getSystemService(Context.PRINT_SERVICE) as PrintManager
+        val jobName = "${getString(R.string.app_name)} Document"
 
-        val btnConfirmPrint = bottomSheetDialog.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnConfirmPrint)
+        val printAdapter = object : PrintDocumentAdapter() {
+            override fun onLayout(
+                oldAttributes: PrintAttributes?,
+                newAttributes: PrintAttributes?,
+                cancellationSignal: CancellationSignal?,
+                callback: LayoutResultCallback?,
+                extras: Bundle?
+            ) {
+                if (cancellationSignal?.isCanceled == true) {
+                    callback?.onLayoutCancelled()
+                    return
+                }
+                val info = PrintDocumentInfo.Builder(jobName)
+                    .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
+                    .build()
+                callback?.onLayoutFinished(info, true)
+            }
 
-        btnConfirmPrint?.setOnClickListener {
-            bottomSheetDialog.dismiss()
-            executePrintJob()
+            override fun onWrite(
+                pages: Array<out PageRange>?,
+                destination: ParcelFileDescriptor?,
+                cancellationSignal: CancellationSignal?,
+                callback: WriteResultCallback?
+            ) {
+                try {
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        FileOutputStream(destination?.fileDescriptor).use { output ->
+                            input.copyTo(output)
+                        }
+                    }
+                    if (cancellationSignal?.isCanceled == true) {
+                        callback?.onWriteCancelled()
+                    } else {
+                        callback?.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
+                    }
+                } catch (e: Exception) {
+                    callback?.onWriteFailed(e.message)
+                }
+            }
         }
 
-        bottomSheetDialog.show()
-    }
-
-    private fun executePrintJob() {
-        fileUri?.let { uri ->
-            // अभी के लिए WiFi इंजन का इस्तेमाल किया गया है। 
-            // यहाँ हम OTG डिटेक्शन लॉजिक लगाकर UsbOtgPrintEngine को भी कॉल कर सकते हैं।
-            val wifiEngine = WifiPrintEngine(this)
-            wifiEngine.printDocument(uri, "AJ_Print_Document", printJobSettings)
-            Toast.makeText(this, "Sending to printer...", Toast.LENGTH_SHORT).show()
-        }
+        printManager.print(jobName, printAdapter, PrintAttributes.Builder().build())
     }
 }
