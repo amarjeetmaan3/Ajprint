@@ -3,94 +3,43 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:padding="24dp"
     android:gravity="center"
+    android:padding="24dp"
     android:background="#F5F5F5">
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="@string/app_name"
+        android:text="AJ Print"
         android:textSize="32sp"
         android:textStyle="bold"
         android:textColor="#333333"
-        android:layout_marginBottom="40dp"/>
+        android:layout_marginBottom="48dp" />
 
-    <!-- Documents Button -->
-    <com.google.android.material.card.MaterialCardView
+    <Button
         android:id="@+id/btnDocuments"
         android:layout_width="match_parent"
-        android:layout_height="100dp"
+        android:layout_height="70dp"
+        android:text="📄 Documents"
+        android:textSize="18sp"
         android:layout_marginBottom="16dp"
-        android:clickable="true"
-        android:focusable="true">
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:orientation="vertical"
-            android:gravity="center">
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/title_documents"
-                android:textSize="20sp"
-                android:textStyle="bold"/>
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/desc_documents"/>
-        </LinearLayout>
-    </com.google.android.material.card.MaterialCardView>
+        android:backgroundTint="#2196F3" />
 
-    <!-- Photos Button -->
-    <com.google.android.material.card.MaterialCardView
+    <Button
         android:id="@+id/btnPhotos"
         android:layout_width="match_parent"
-        android:layout_height="100dp"
+        android:layout_height="70dp"
+        android:text="🖼️ Photos"
+        android:textSize="18sp"
         android:layout_marginBottom="16dp"
-        android:clickable="true"
-        android:focusable="true">
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:orientation="vertical"
-            android:gravity="center">
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/title_photos"
-                android:textSize="20sp"
-                android:textStyle="bold"/>
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/desc_photos"/>
-        </LinearLayout>
-    </com.google.android.material.card.MaterialCardView>
+        android:backgroundTint="#4CAF50" />
 
-    <!-- Webpages Button -->
-    <com.google.android.material.card.MaterialCardView
+    <Button
         android:id="@+id/btnWebpages"
         android:layout_width="match_parent"
-        android:layout_height="100dp"
-        android:clickable="true"
-        android:focusable="true">
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:orientation="vertical"
-            android:gravity="center">
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/title_webpages"
-                android:textSize="20sp"
-                android:textStyle="bold"/>
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/desc_webpages"/>
-        </LinearLayout>
-    </com.google.android.material.card.MaterialCardView>
+        android:layout_height="70dp"
+        android:text="🌐 Webpages"
+        android:textSize="18sp"
+        android:backgroundTint="#FF9800" />
 
 </LinearLayout>
