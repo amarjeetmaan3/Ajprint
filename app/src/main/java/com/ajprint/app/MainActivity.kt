@@ -1,78 +1,100 @@
 package com.ajprint.app
 
-import android.content.Intent
+import android.content.Context
 import android.net.Uri
 import android.os.Bundle
+import android.os.CancellationSignal
+import android.os.ParcelFileDescriptor
+import android.print.PageRange
+import android.print.PrintAttributes
+import android.print.PrintDocumentAdapter
+import android.print.PrintDocumentInfo
+import android.print.PrintManager
 import android.widget.Toast
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import com.ajprint.app.databinding.ActivityMainBinding
+import com.ajprint.app.utils.PdfRenderHelper
+import java.io.FileOutputStream
 
-class MainActivity : AppCompatActivity() {
+class PrintPreviewActivity : AppCompatActivity() {
 
-    private lateinit var binding: ActivityMainBinding
-
-    private val pdfPickerLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        uri?.let { openPrintPreview(it, "PDF") }
-    }
-
-    private val imagePickerLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        uri?.let { openPrintPreview(it, "IMAGE") }
-    }
+    private var currentPdfUri: Uri? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        binding = ActivityMainBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        // setContentView(R.layout.activity_print_preview) // जब आपका UI बन जाए तो इसे अन-कमेंट कर दें
 
-        setupClickListeners()
-        handleIncomingIntents(intent)
-    }
-
-    private fun setupClickListeners() {
-        binding.btnDocuments.setOnClickListener {
-            pdfPickerLauncher.launch("application/pdf")
-        }
-
-        binding.btnPhotos.setOnClickListener {
-            imagePickerLauncher.launch("image/*")
-        }
-
-        binding.btnWebpages.setOnClickListener {
-            Toast.makeText(this, "Webpage printing coming soon", Toast.LENGTH_SHORT).show()
+        // जब MainActivity या WhatsApp से फाइल यहाँ आएगी
+        currentPdfUri = intent.getParcelableExtra("FILE_URI")
+        
+        currentPdfUri?.let {
+            loadPreview(it)
         }
     }
 
-    private fun handleIncomingIntents(intent: Intent?) {
-        if (intent == null) return
-
-        val action = intent.action
-        val type = intent.type
-
-        if (Intent.ACTION_SEND == action && type != null) {
-            val uri: Uri? = intent.getParcelableExtra(Intent.EXTRA_STREAM)
-            uri?.let {
-                val fileType = if (type.startsWith("image/")) "IMAGE" else "PDF"
-                openPrintPreview(it, fileType)
+    // एरर 1 और 2 का फिक्स: Uri को ParcelFileDescriptor में बदलकर pageIndex (0) पास करना
+    private fun loadPreview(uri: Uri) {
+        try {
+            val parcelFileDescriptor = contentResolver.openFileDescriptor(uri, "r")
+            val renderer = PdfRenderHelper(this)
+            
+            // 0 का मतलब है PDF का पहला पेज (First Page) प्रीव्यू के लिए जनरेट करना
+            val bitmap = renderer.generatePreviewBitmap(parcelFileDescriptor, 0)
+            
+            if (bitmap != null) {
+                // यहाँ हम इमेज व्यू में फोटो सेट करेंगे
+                // previewImageView.setImageBitmap(bitmap)
             }
-        } else if (Intent.ACTION_VIEW == action && type != null) {
-            val uri: Uri? = intent.data
-            uri?.let {
-                openPrintPreview(it, "PDF")
+        } catch (e: Exception) {
+            Toast.makeText(this, "Preview failed: ${e.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // एरर 3 का फिक्स: मिसिंग printDocument फंक्शन (यह सिस्टम के प्रिंट डायलॉग को ट्रिगर करेगा)
+    fun printDocument(uri: Uri) {
+        val printManager = getSystemService(Context.PRINT_SERVICE) as PrintManager
+        val jobName = "${getString(R.string.app_name)} Document"
+
+        val printAdapter = object : PrintDocumentAdapter() {
+            override fun onLayout(
+                oldAttributes: PrintAttributes?,
+                newAttributes: PrintAttributes?,
+                cancellationSignal: CancellationSignal?,
+                callback: LayoutResultCallback?,
+                extras: Bundle?
+            ) {
+                if (cancellationSignal?.isCanceled == true) {
+                    callback?.onLayoutCancelled()
+                    return
+                }
+                val info = PrintDocumentInfo.Builder(jobName)
+                    .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
+                    .build()
+                callback?.onLayoutFinished(info, true)
+            }
+
+            override fun onWrite(
+                pages: Array<out PageRange>?,
+                destination: ParcelFileDescriptor?,
+                cancellationSignal: CancellationSignal?,
+                callback: WriteResultCallback?
+            ) {
+                try {
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        FileOutputStream(destination?.fileDescriptor).use { output ->
+                            input.copyTo(output)
+                        }
+                    }
+                    if (cancellationSignal?.isCanceled == true) {
+                        callback?.onWriteCancelled()
+                    } else {
+                        callback?.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
+                    }
+                } catch (e: Exception) {
+                    callback?.onWriteFailed(e.message)
+                }
             }
         }
-    }
 
-    override fun onNewIntent(intent: Intent?) {
-        super.onNewIntent(intent)
-        handleIncomingIntents(intent)
-    }
-
-    private fun openPrintPreview(fileUri: Uri, fileType: String) {
-        val intent = Intent(this, PrintPreviewActivity::class.java).apply {
-            putExtra("FILE_URI", fileUri.toString())
-            putExtra("FILE_TYPE", fileType)
-        }
-        startActivity(intent)
+        printManager.print(jobName, printAdapter, PrintAttributes.Builder().build())
     }
 }
