@@ -16,6 +16,7 @@
         android:textColor="#333333"
         android:layout_marginBottom="48dp" />
 
+    <!-- बाकी बटन्स बिल्कुल सेम रहेंगे -->
     <Button
         android:id="@+id/btnDocuments"
         android:layout_width="match_parent"
@@ -41,5 +42,4 @@
         android:text="🌐 Webpages"
         android:textSize="18sp"
         android:backgroundTint="#FF9800" />
-
 </LinearLayout>
