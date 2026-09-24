@@ -1,14 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">AJ Print</string>
-    <string name="title_documents">Documents</string>
-    <string name="title_photos">Photos</string>
-    <string name="title_webpages">Webpages</string>
-    <string name="desc_documents">Print PDF files</string>
-    <string name="desc_photos">Print JPG, PNG images</string>
-    <string name="desc_webpages">Print directly from web</string>
-    <string name="status_printer_ready">Printer Ready</string>
-    <string name="status_paper_out">Paper Out!</string>
-    <string name="status_cover_open">Cover Open</string>
-    <string name="btn_print">Print</string>
-    <string name="error_no_file">No file selected</string>
+    <string name="btn_documents">📄 Documents</string>
+    <string name="btn_photos">🖼️ Photos</string>
+    <string name="btn_webpages">🌐 Webpages</string>
+    <string name="print_preview_title">Print Preview</string>
+    <string name="print_btn">🖨️ PRINT</string>
+    <string name="settings_title">Print Settings</string>
+    <string name="copies_label">Copies:</string>
+    <string name="pages_label">Pages (e.g., 1-5, 8):</string>
+    <string name="color_mode">Color Mode:</string>
+    <string name="double_sided">Double-Sided Printing</string>
 </resources>
