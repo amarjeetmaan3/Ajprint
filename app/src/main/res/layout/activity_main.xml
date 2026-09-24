@@ -10,18 +10,17 @@
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="AJ Print"
+        android:text="@string/app_name"
         android:textSize="32sp"
         android:textStyle="bold"
         android:textColor="#333333"
         android:layout_marginBottom="48dp" />
 
-    <!-- बाकी बटन्स बिल्कुल सेम रहेंगे -->
     <Button
         android:id="@+id/btnDocuments"
         android:layout_width="match_parent"
         android:layout_height="70dp"
-        android:text="📄 Documents"
+        android:text="@string/btn_documents"
         android:textSize="18sp"
         android:layout_marginBottom="16dp"
         android:backgroundTint="#2196F3" />
@@ -30,7 +29,7 @@
         android:id="@+id/btnPhotos"
         android:layout_width="match_parent"
         android:layout_height="70dp"
-        android:text="🖼️ Photos"
+        android:text="@string/btn_photos"
         android:textSize="18sp"
         android:layout_marginBottom="16dp"
         android:backgroundTint="#4CAF50" />
@@ -39,7 +38,7 @@
         android:id="@+id/btnWebpages"
         android:layout_width="match_parent"
         android:layout_height="70dp"
-        android:text="🌐 Webpages"
+        android:text="@string/btn_webpages"
         android:textSize="18sp"
         android:backgroundTint="#FF9800" />
 </LinearLayout>
