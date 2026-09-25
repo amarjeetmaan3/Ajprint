@@ -1,6 +1,7 @@
 package com.ajprint.app
 
 import android.app.AlertDialog
+import android.content.Context
 import android.app.DownloadManager
 import android.content.Intent
 import android.content.IntentFilter
