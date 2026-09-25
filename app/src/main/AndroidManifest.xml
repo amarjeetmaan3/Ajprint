@@ -49,8 +49,12 @@
                 android:resource="@xml/usb_device_filter" />
         </activity>
 
-        <activity
+               <activity
             android:name=".PrintPreviewActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".PrinterSelectActivity"
             android:exported="false" />
 
     </application>
