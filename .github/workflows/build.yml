@@ -27,13 +27,6 @@ jobs:
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
 
-    # यह स्टेप आपकी डिफ़ॉल्ट चाबी को सेव कर लेगा ताकि पैकेज कॉन्फ्लिक्ट न हो
-    - name: Cache Debug Keystore
-      uses: actions/cache@v4
-      with:
-        path: ~/.android/debug.keystore
-        key: android-debug-keystore-${{ runner.os }}
-
     - name: Build Debug APK
       run: ./gradlew assembleDebug
 
