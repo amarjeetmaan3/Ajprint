@@ -1,14 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">AJ Print</string>
-    <string name="title_documents">ਦਸਤਾਵੇਜ਼</string>
-    <string name="title_photos">ਤਸਵੀਰਾਂ</string>
-    <string name="title_webpages">ਵੈੱਬਪੇਜ</string>
-    <string name="desc_documents">PDF ਫਾਈਲਾਂ ਪ੍ਰਿੰਟ ਕਰੋ</string>
-    <string name="desc_photos">JPG, PNG ਇਮੇਜ ਪ੍ਰਿੰਟ ਕਰੋ</string>
-    <string name="desc_webpages">ਸਿੱਧਾ ਵੈੱਬ ਤੋਂ ਪ੍ਰਿੰਟ ਕਰੋ</string>
+    <string name="btn_documents">📄 ਦਸਤਾਵੇਜ਼</string>
+    <string name="btn_photos">🖼️ ਤਸਵੀਰਾਂ</string>
+    <string name="btn_webpages">🌐 ਵੈੱਬਪੇਜ</string>
+    <string name="btn_language">🌐 ਭਾਸ਼ਾ: ਪੰਜਾਬੀ</string>
+    <string name="print_preview_title">ਪ੍ਰਿੰਟ ਪ੍ਰੀਵਿਊ</string>
+    <string name="print_btn">🖨️ ਪ੍ਰਿੰਟ ਕਰੋ</string>
+    <string name="settings_title">ਪ੍ਰਿੰਟ ਸੈਟਿੰਗਾਂ</string>
+    <string name="copies_label">ਕਾਪੀਆਂ:</string>
+    <string name="pages_label">ਪੰਨੇ (ਜਿਵੇਂ, 1-5, 8):</string>
+    <string name="color_mode">ਕਲਰ ਮੋਡ:</string>
+    <string name="double_sided">ਦੋਹੀਂ ਪਾਸੀਂ ਪ੍ਰਿੰਟ</string>
     <string name="status_printer_ready">ਪ੍ਰਿੰਟਰ ਤਿਆਰ ਹੈ</string>
     <string name="status_paper_out">ਕਾਗਜ਼ ਖਤਮ ਹੋ ਗਿਆ!</string>
     <string name="status_cover_open">ਢੱਕਣ ਖੁੱਲ੍ਹਾ ਹੈ</string>
-    <string name="btn_print">ਪ੍ਰਿੰਟ ਕਰੋ</string>
     <string name="error_no_file">ਕੋਈ ਫਾਈਲ ਨਹੀਂ ਚੁਣੀ ਗਈ</string>
+    <string name="choose_printer">ਬਦਲੋ</string>
+    <string name="no_printer_selected">ਪ੍ਰਿੰਟਰ ਨਹੀਂ ਚੁਣਿਆ — ਬਦਲੋ ਦਬਾਓ</string>
+    <string name="page_indicator">ਪੰਨਾ %1$d / %2$d</string>
+    <string name="btn_prev_page">◀ ਪਿਛਲਾ</string>
+    <string name="btn_next_page">ਅਗਲਾ ▶</string>
+    <string name="webpage_url_hint">ਵੈੱਬਸਾਈਟ ਦਾ URL ਪਾਓ</string>
+    <string name="btn_load">ਲੋਡ ਕਰੋ</string>
 </resources>
