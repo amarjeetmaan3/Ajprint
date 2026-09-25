@@ -16,14 +16,23 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        create("release") {
+            storeFile = file("ajprint.jks")
+            storePassword = "AjPrint@2026Secure"
+            keyAlias = "ajprint"
+            keyPassword = "AjPrint@2026Secure"
+        }
+    }
+
     buildTypes {
         debug {
-            // यह लाइन Android की इन-बिल्ट चाबी से ऐप को साइन कर देगी
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
         }
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 
@@ -31,10 +40,8 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    
-    kotlinOptions {
-        jvmTarget = "17"
-    }
+
+    kotlinOptions { jvmTarget = "17" }
 
     buildFeatures {
         dataBinding = true
