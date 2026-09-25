@@ -11,19 +11,25 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.widget.Button
+import android.widget.EditText
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AppCompatActivity
 import com.ajprint.app.printing.UsbOtgPrintEngine
 import com.ajprint.app.printing.WifiPrintEngine
 import com.ajprint.app.utils.PdfRenderHelper
+import com.ajprint.app.utils.PendingBitmapHolder
 import com.ajprint.app.utils.PrinterPrefs
+import com.google.android.material.bottomsheet.BottomSheetDialog
 
-class PrintPreviewActivity : AppCompatActivity() {
+class PrintPreviewActivity : BaseActivity() {
 
-    private var fileUri: Uri? = null
+    private var allBitmaps: List<Bitmap> = emptyList()
+    private var currentPage = 0
+    private var copies = 1
+    private var pageRangeText = ""
+
     private var pendingBitmaps: List<Bitmap>? = null
     private var pendingUsbDevice: UsbDevice? = null
 
@@ -71,48 +77,105 @@ class PrintPreviewActivity : AppCompatActivity() {
             registerReceiver(usbPermissionReceiver, filter)
         }
 
-        val uriString = intent.getStringExtra("FILE_URI")
-        if (uriString != null) {
-            fileUri = Uri.parse(uriString)
-            loadPreview(fileUri!!)
-
-            findViewById<Button>(R.id.btnPrint).setOnClickListener { printDocument() }
-            findViewById<Button>(R.id.btnChoosePrinter).setOnClickListener {
-                printerSelectLauncher.launch(Intent(this, PrinterSelectActivity::class.java))
-            }
-            updateSelectedPrinterLabel()
+        // सोर्स: या तो PDF/Image URI से, या WebPrintActivity से भेजे bitmaps से
+        if (intent.getStringExtra("SOURCE_TYPE") == "WEBPAGE_BITMAPS") {
+            allBitmaps = PendingBitmapHolder.bitmaps ?: emptyList()
+            PendingBitmapHolder.bitmaps = null
         } else {
-            Toast.makeText(this, "फाइल नहीं मिली", Toast.LENGTH_SHORT).show()
-            finish()
+            val uriString = intent.getStringExtra("FILE_URI")
+            if (uriString != null) {
+                val pfd = contentResolver.openFileDescriptor(Uri.parse(uriString), "r")
+                allBitmaps = PdfRenderHelper(this).renderPdfToBitmaps(pfd)
+            }
         }
+
+        if (allBitmaps.isEmpty()) {
+            Toast.makeText(this, getString(R.string.error_no_file), Toast.LENGTH_SHORT).show()
+            finish()
+            return
+        }
+
+        showPage(0)
+
+        findViewById<Button>(R.id.btnPrevPage).setOnClickListener {
+            if (currentPage > 0) showPage(currentPage - 1)
+        }
+        findViewById<Button>(R.id.btnNextPage).setOnClickListener {
+            if (currentPage < allBitmaps.size - 1) showPage(currentPage + 1)
+        }
+        findViewById<Button>(R.id.btnSettings).setOnClickListener { openSettingsSheet() }
+        findViewById<Button>(R.id.btnChoosePrinter).setOnClickListener {
+            printerSelectLauncher.launch(Intent(this, PrinterSelectActivity::class.java))
+        }
+        findViewById<Button>(R.id.btnPrint).setOnClickListener { printDocument() }
+
+        updateSelectedPrinterLabel()
+    }
+
+    private fun showPage(index: Int) {
+        currentPage = index
+        findViewById<ImageView>(R.id.previewImageView).setImageBitmap(allBitmaps[index])
+        findViewById<TextView>(R.id.tvPageIndicator).text =
+            getString(R.string.page_indicator, index + 1, allBitmaps.size)
+    }
+
+    private fun openSettingsSheet() {
+        val dialog = BottomSheetDialog(this)
+        val view = layoutInflater.inflate(R.layout.bottom_sheet_settings, null)
+        dialog.setContentView(view)
+
+        val etCopies = view.findViewById<EditText>(R.id.etCopies)
+        val etRange = view.findViewById<EditText>(R.id.etPageRange)
+        etCopies.setText(copies.toString())
+        etRange.setText(pageRangeText)
+
+        view.findViewById<Button>(R.id.btnConfirmPrint).setOnClickListener {
+            copies = etCopies.text.toString().toIntOrNull()?.coerceAtLeast(1) ?: 1
+            pageRangeText = etRange.text.toString().trim()
+            dialog.dismiss()
+        }
+        dialog.show()
+    }
+
+    /** "1-3, 5" जैसी रेंज को असली पेज-नंबर्स (1-indexed) की लिस्ट में बदलना */
+    private fun parsePageRange(range: String, totalPages: Int): List<Int> {
+        if (range.isEmpty() || range.equals("all", ignoreCase = true)) {
+            return (1..totalPages).toList()
+        }
+        val pages = mutableSetOf<Int>()
+        range.split(",").forEach { part ->
+            val trimmed = part.trim()
+            if (trimmed.contains("-")) {
+                val (start, end) = trimmed.split("-").map { it.trim().toIntOrNull() ?: 0 }
+                if (start in 1..totalPages && end in start..totalPages) pages.addAll(start..end)
+            } else {
+                trimmed.toIntOrNull()?.let { if (it in 1..totalPages) pages.add(it) }
+            }
+        }
+        return if (pages.isEmpty()) (1..totalPages).toList() else pages.sorted()
+    }
+
+    private fun buildFinalBitmaps(): List<Bitmap> {
+        val selectedIndices = parsePageRange(pageRangeText, allBitmaps.size)
+        val selected = selectedIndices.map { allBitmaps[it - 1] }
+        val final = mutableListOf<Bitmap>()
+        repeat(copies) { final.addAll(selected) }
+        return final
     }
 
     private fun updateSelectedPrinterLabel() {
         val label = when (PrinterPrefs.getType(this)) {
             "USB" -> "🔌 USB प्रिंटर चुना गया"
             "WIFI" -> "📶 ${PrinterPrefs.getName(this)}"
-            else -> "प्रिंटर चुना नहीं गया — 'बदलें' दबाएं"
+            else -> getString(R.string.no_printer_selected)
         }
         findViewById<TextView>(R.id.tvSelectedPrinter).text = label
     }
 
-    private fun loadPreview(uri: Uri) {
-        try {
-            val pfd = contentResolver.openFileDescriptor(uri, "r")
-            val bitmap = PdfRenderHelper(this).generatePreviewBitmap(pfd, 0)
-            bitmap?.let { findViewById<ImageView>(R.id.previewImageView).setImageBitmap(it) }
-        } catch (e: Exception) {
-            Toast.makeText(this, "प्रीव्यू फेल: ${e.message}", Toast.LENGTH_SHORT).show()
-        }
-    }
-
     private fun printDocument() {
-        val uri = fileUri ?: return
-        val pfd = contentResolver.openFileDescriptor(uri, "r")
-        val bitmaps = PdfRenderHelper(this).renderPdfToBitmaps(pfd)
-
+        val bitmaps = buildFinalBitmaps()
         if (bitmaps.isEmpty()) {
-            Toast.makeText(this, "प्रिंट के लिए कुछ नहीं मिला", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.error_no_file), Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -139,13 +202,9 @@ class PrintPreviewActivity : AppCompatActivity() {
                     Toast.makeText(this, "WiFi प्रिंटर की जानकारी नहीं मिली", Toast.LENGTH_SHORT).show()
                     return
                 }
-                WifiPrintEngine(this).printBitmaps(bitmaps, ip, port) { success, error ->
-                    runOnUiThread { showResult(success, error) }
-                }
+                WifiPrintEngine(this).printBitmaps(bitmaps, ip, port) { success, error -> showResult(success, error) }
             }
-            else -> {
-                Toast.makeText(this, "पहले 'बदलें' दबाकर प्रिंटर चुनें", Toast.LENGTH_SHORT).show()
-            }
+            else -> Toast.makeText(this, "पहले 'बदलें' दबाकर प्रिंटर चुनें", Toast.LENGTH_SHORT).show()
         }
     }
 
