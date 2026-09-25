@@ -1,14 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">AJ Print</string>
-    <string name="title_documents">दस्तावेज़</string>
-    <string name="title_photos">तस्वीरें</string>
-    <string name="title_webpages">वेबपेज</string>
-    <string name="desc_documents">PDF फाइलें प्रिंट करें</string>
-    <string name="desc_photos">JPG, PNG इमेज प्रिंट करें</string>
-    <string name="desc_webpages">सीधे वेब से प्रिंट करें</string>
+    <string name="btn_documents">📄 दस्तावेज़</string>
+    <string name="btn_photos">🖼️ तस्वीरें</string>
+    <string name="btn_webpages">🌐 वेबपेज</string>
+    <string name="btn_language">🌐 भाषा: हिंदी</string>
+    <string name="print_preview_title">प्रिंट प्रीव्यू</string>
+    <string name="print_btn">🖨️ प्रिंट करें</string>
+    <string name="settings_title">प्रिंट सेटिंग्स</string>
+    <string name="copies_label">कॉपी संख्या:</string>
+    <string name="pages_label">पेज (जैसे, 1-5, 8):</string>
+    <string name="color_mode">कलर मोड:</string>
+    <string name="double_sided">दोनों तरफ प्रिंट</string>
     <string name="status_printer_ready">प्रिंटर तैयार है</string>
     <string name="status_paper_out">कागज़ खत्म हो गया!</string>
     <string name="status_cover_open">ढक्कन खुला है</string>
-    <string name="btn_print">प्रिंट करें</string>
     <string name="error_no_file">कोई फाइल नहीं चुनी गई</string>
+    <string name="choose_printer">बदलें</string>
+    <string name="no_printer_selected">प्रिंटर चुना नहीं गया — बदलें दबाएं</string>
+    <string name="page_indicator">पेज %1$d / %2$d</string>
+    <string name="btn_prev_page">◀ पिछला</string>
+    <string name="btn_next_page">अगला ▶</string>
+    <string name="webpage_url_hint">वेबसाइट का URL डालें</string>
+    <string name="btn_load">लोड करें</string>
 </resources>
