@@ -17,6 +17,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // यह लाइन Android की इन-बिल्ट चाबी से ऐप को साइन कर देगी
+            signingConfig = signingConfigs.getByName("debug")
+        }
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
