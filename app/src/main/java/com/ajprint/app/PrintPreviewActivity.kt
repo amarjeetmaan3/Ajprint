@@ -10,6 +10,8 @@ import android.print.PrintAttributes
 import android.print.PrintDocumentAdapter
 import android.print.PrintDocumentInfo
 import android.print.PrintManager
+import android.widget.Button
+import android.widget.ImageView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.ajprint.app.utils.PdfRenderHelper
@@ -19,13 +21,22 @@ class PrintPreviewActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // setContentView(R.layout.activity_print_preview) // UI बनने के बाद अन-कमेंट करें
+        setContentView(R.layout.activity_preview) // प्रीव्यू डिज़ाइन सेट किया
 
-        val currentPdfUri: Uri? = intent.getParcelableExtra("FILE_URI")
+        // MainActivity से भेजी गई फाइल का URI लिया
+        val uriString = intent.getStringExtra("FILE_URI")
         
-        currentPdfUri?.let {
-            loadPreview(it)
-            // बाद में जब 'Print' बटन बनेगा, तब हम printDocument(it) कॉल करेंगे
+        if (uriString != null) {
+            val fileUri = Uri.parse(uriString)
+            loadPreview(fileUri)
+            
+            // PRINT बटन का क्लिक
+            findViewById<Button>(R.id.btnPrint).setOnClickListener {
+                printDocument(fileUri)
+            }
+        } else {
+            Toast.makeText(this, "फाइल नहीं मिली", Toast.LENGTH_SHORT).show()
+            finish()
         }
     }
 
@@ -33,46 +44,32 @@ class PrintPreviewActivity : AppCompatActivity() {
         try {
             val parcelFileDescriptor = contentResolver.openFileDescriptor(uri, "r")
             val renderer = PdfRenderHelper(this)
-            
-            // 0 का मतलब PDF का पहला पेज
             val bitmap = renderer.generatePreviewBitmap(parcelFileDescriptor, 0)
             
             if (bitmap != null) {
-                // प्रीव्यू इमेज लोड करने का लॉजिक
+                // स्क्रीन पर PDF सेट कर रहे हैं
+                findViewById<ImageView>(R.id.previewImageView).setImageBitmap(bitmap)
             }
         } catch (e: Exception) {
-            Toast.makeText(this, "Preview failed: ${e.message}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "प्रीव्यू फेल: ${e.message}", Toast.LENGTH_SHORT).show()
         }
     }
 
-    fun printDocument(uri: Uri) {
+    private fun printDocument(uri: Uri) {
         val printManager = getSystemService(Context.PRINT_SERVICE) as PrintManager
-        val jobName = "${getString(R.string.app_name)} Document"
+        val jobName = "AJ_Print_Document"
 
         val printAdapter = object : PrintDocumentAdapter() {
-            override fun onLayout(
-                oldAttributes: PrintAttributes?,
-                newAttributes: PrintAttributes?,
-                cancellationSignal: CancellationSignal?,
-                callback: LayoutResultCallback?,
-                extras: Bundle?
-            ) {
+            override fun onLayout(oldAttributes: PrintAttributes?, newAttributes: PrintAttributes?, cancellationSignal: CancellationSignal?, callback: LayoutResultCallback?, extras: Bundle?) {
                 if (cancellationSignal?.isCanceled == true) {
                     callback?.onLayoutCancelled()
                     return
                 }
-                val info = PrintDocumentInfo.Builder(jobName)
-                    .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
-                    .build()
+                val info = PrintDocumentInfo.Builder(jobName).setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT).build()
                 callback?.onLayoutFinished(info, true)
             }
 
-            override fun onWrite(
-                pages: Array<out PageRange>?,
-                destination: ParcelFileDescriptor?,
-                cancellationSignal: CancellationSignal?,
-                callback: WriteResultCallback?
-            ) {
+            override fun onWrite(pages: Array<out PageRange>?, destination: ParcelFileDescriptor?, cancellationSignal: CancellationSignal?, callback: WriteResultCallback?) {
                 try {
                     contentResolver.openInputStream(uri)?.use { input ->
                         FileOutputStream(destination?.fileDescriptor).use { output ->
@@ -89,7 +86,6 @@ class PrintPreviewActivity : AppCompatActivity() {
                 }
             }
         }
-
         printManager.print(jobName, printAdapter, PrintAttributes.Builder().build())
     }
 }
