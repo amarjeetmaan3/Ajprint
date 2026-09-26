@@ -31,7 +31,7 @@ jobs:
       run: chmod +x gradlew
 
     - name: Build Debug APK
-      run: ./gradlew assembleDebug
+      run: ./gradlew assembleDebug -PVERSION_CODE=${{ github.run_number }}
 
     - name: Upload APK Artifact
       uses: actions/upload-artifact@v4
@@ -39,20 +39,12 @@ jobs:
         name: AJPrint-App
         path: app/build/outputs/apk/debug/app-debug.apk
 
-    - name: Extract Version Info
-      id: version
-      run: |
-        VERSION_CODE=$(grep 'versionCode' app/build.gradle.kts | grep -o '[0-9]\+')
-        VERSION_NAME=$(grep 'versionName' app/build.gradle.kts | grep -oP '(?<=").*(?=")')
-        echo "code=$VERSION_CODE" >> $GITHUB_OUTPUT
-        echo "name=$VERSION_NAME" >> $GITHUB_OUTPUT
-
     - name: Publish GitHub Release
       if: github.ref == 'refs/heads/main'
       uses: softprops/action-gh-release@v2
       with:
-        tag_name: v${{ steps.version.outputs.code }}
-        name: AJPrint v${{ steps.version.outputs.name }}
+        tag_name: v${{ github.run_number }}
+        name: AJPrint v1.0.${{ github.run_number }}
         files: app/build/outputs/apk/debug/app-debug.apk
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
