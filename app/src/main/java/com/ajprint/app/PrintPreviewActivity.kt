@@ -91,8 +91,16 @@ class PrintPreviewActivity : BaseActivity() {
         } else {
             val uriString = intent.getStringExtra("FILE_URI")
             if (uriString != null) {
-                val pfd = contentResolver.openFileDescriptor(Uri.parse(uriString), "r")
-                allBitmaps = PdfRenderHelper(this).renderPdfToBitmaps(pfd)
+                val uri = Uri.parse(uriString)
+                val mimeType = contentResolver.getType(uri) ?: ""
+                if (mimeType.startsWith("image/")) {
+                    contentResolver.openInputStream(uri)?.use { stream ->
+                        android.graphics.BitmapFactory.decodeStream(stream)?.let { allBitmaps = listOf(it) }
+                    }
+                } else {
+                    val pfd = contentResolver.openFileDescriptor(uri, "r")
+                    allBitmaps = PdfRenderHelper(this).renderPdfToBitmaps(pfd)
+                }
             }
         }
 
