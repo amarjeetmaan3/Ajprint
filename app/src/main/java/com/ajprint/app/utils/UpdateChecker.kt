@@ -11,7 +11,7 @@ import java.net.URL
 
 object UpdateChecker {
     private const val TAG = "AJ_UPDATE"
-    private const val REPO = "OWNER/AJPrint" // ⚠️ यहां अपना GitHub username/repo डालें, जैसे "amarjeetmaan/AJPrint"
+    private const val REPO = "amarjeetmaan3/AJPrint" // ⚠️ यहां अपना GitHub username/repo डालें, जैसे "amarjeetmaan/AJPrint"
 
     data class UpdateInfo(val versionCode: Int, val versionName: String, val downloadUrl: String)
 
