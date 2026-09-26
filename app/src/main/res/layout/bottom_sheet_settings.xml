@@ -22,7 +22,17 @@
         <EditText android:id="@+id/etCopies" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="number" android:text="1" android:layout_marginBottom="16dp"/>
 
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Pages" android:textStyle="bold"/>
-        
+        <RadioGroup android:id="@+id/rgPages" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+            <RadioButton android:id="@+id/rbPagesAll" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="All" android:checked="true"/>
+            <RadioButton android:id="@+id/rbPagesOdd" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Odd"/>
+            <RadioButton android:id="@+id/rbPagesEven" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Even"/>
+            <RadioButton android:id="@+id/rbPagesRange" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Range"/>
+        </RadioGroup>
+        <RadioGroup android:id="@+id/rgPagesRow2" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+            <RadioButton android:id="@+id/rbPagesSelected" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Selected"/>
+        </RadioGroup>
+        <EditText android:id="@+id/etPageRange" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="e.g. 1-3, 5" android:enabled="false" android:layout_marginBottom="16dp"/>
+
         <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#DDDDDD" android:layout_marginBottom="16dp"/>
 
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Multi-Page Printing" android:textStyle="bold"/>
@@ -60,14 +70,6 @@
             <RadioButton android:id="@+id/rbPortrait" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Portrait" android:checked="true"/>
             <RadioButton android:id="@+id/rbLandscape" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Landscape"/>
         </RadioGroup>
-
-        <RadioGroup android:id="@+id/rgPages" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
-    <RadioButton android:id="@+id/rbPagesAll" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="All" android:checked="true"/>
-    <RadioButton android:id="@+id/rbPagesOdd" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Odd"/>
-    <RadioButton android:id="@+id/rbPagesEven" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Even"/>
-    <RadioButton android:id="@+id/rbPagesRange" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Range"/>
-    <RadioButton android:id="@+id/rbPagesSelected" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Selected"/>
-</RadioGroup>
 
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Margins" android:layout_marginTop="12dp"/>
         <Spinner android:id="@+id/spinnerMargin" android:layout_width="match_parent" android:layout_height="wrap_content"/>
