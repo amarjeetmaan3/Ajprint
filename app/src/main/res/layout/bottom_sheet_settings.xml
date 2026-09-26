@@ -1,53 +1,87 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:orientation="vertical"
-    android:padding="24dp"
-    android:background="@android:color/white">
+    android:layout_height="match_parent">
 
-    <TextView
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="@string/settings_title"
-        android:textSize="22sp"
-        android:textStyle="bold"
-        android:layout_marginBottom="16dp"
-        android:textColor="#000000"/>
+        android:orientation="vertical"
+        android:padding="20dp"
+        android:background="@android:color/white">
 
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="@string/copies_label"
-        android:textColor="#333333"/>
-    
-    <EditText
-        android:id="@+id/etCopies"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:inputType="number"
-        android:text="1"
-        android:layout_marginBottom="12dp"/>
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/settings_title"
+            android:textSize="20sp"
+            android:textStyle="bold"
+            android:layout_marginBottom="16dp"/>
 
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="@string/pages_label"
-        android:textColor="#333333"/>
-    
-    <EditText
-        android:id="@+id/etPageRange"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:hint="All"
-        android:layout_marginBottom="24dp"/>
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Copies" android:textStyle="bold"/>
+        <EditText android:id="@+id/etCopies" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="number" android:text="1" android:layout_marginBottom="16dp"/>
 
-    <Button
-        android:id="@+id/btnConfirmPrint"
-        android:layout_width="match_parent"
-        android:layout_height="60dp"
-        android:text="@string/print_btn"
-        android:textSize="20sp"
-        android:textStyle="bold"
-        android:backgroundTint="#4CAF50"/>
-</LinearLayout>
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Pages" android:textStyle="bold"/>
+        <RadioGroup android:id="@+id/rgPages" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+            <RadioButton android:id="@+id/rbPagesAll" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="All" android:checked="true"/>
+            <RadioButton android:id="@+id/rbPagesOdd" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Odd"/>
+            <RadioButton android:id="@+id/rbPagesEven" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Even"/>
+            <RadioButton android:id="@+id/rbPagesRange" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Range"/>
+        </RadioGroup>
+        <EditText android:id="@+id/etPageRange" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="e.g. 1-3, 5" android:enabled="false" android:layout_marginBottom="16dp"/>
+
+        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#DDDDDD" android:layout_marginBottom="16dp"/>
+
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Multi-Page Printing" android:textStyle="bold"/>
+        <RadioGroup android:id="@+id/rgMultiPage" android:layout_width="match_parent" android:layout_height="wrap_content">
+            <RadioButton android:id="@+id/rbSingle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Single" android:checked="true"/>
+            <RadioButton android:id="@+id/rbMultiple" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Multiple"/>
+            <RadioButton android:id="@+id/rbPoster" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Poster"/>
+            <RadioButton android:id="@+id/rbBooklet" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Booklet"/>
+        </RadioGroup>
+
+        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#DDDDDD" android:layout_marginVertical="16dp"/>
+
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Double-Sided Printing" android:textStyle="bold"/>
+        <RadioGroup android:id="@+id/rgDuplex" android:layout_width="match_parent" android:layout_height="wrap_content">
+            <RadioButton android:id="@+id/rbOneSide" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="One side only" android:checked="true"/>
+            <RadioButton android:id="@+id/rbBothSides" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Both sides"/>
+            <RadioButton android:id="@+id/rbManually" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Manually"/>
+        </RadioGroup>
+
+        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#DDDDDD" android:layout_marginVertical="16dp"/>
+
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Size &amp; Layout" android:textStyle="bold" android:textSize="16sp" android:layout_marginBottom="8dp"/>
+
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Page Scaling"/>
+        <RadioGroup android:id="@+id/rgScaling" android:layout_width="match_parent" android:layout_height="wrap_content">
+            <RadioButton android:id="@+id/rbActualSize" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Actual Size"/>
+            <RadioButton android:id="@+id/rbScaleToFit" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Scale to Fit" android:checked="true"/>
+            <RadioButton android:id="@+id/rbShrinkToFit" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Shrink to Fit"/>
+            <RadioButton android:id="@+id/rbCustomScale" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Custom"/>
+        </RadioGroup>
+        <EditText android:id="@+id/etCustomScale" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="100" android:inputType="number" android:enabled="false" android:layout_marginBottom="16dp"/>
+
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Paper Orientation"/>
+        <RadioGroup android:id="@+id/rgOrientation" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+            <RadioButton android:id="@+id/rbPortrait" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Portrait" android:checked="true"/>
+            <RadioButton android:id="@+id/rbLandscape" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Landscape"/>
+        </RadioGroup>
+
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Margins" android:layout_marginTop="12dp"/>
+        <Spinner android:id="@+id/spinnerMargin" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Position" android:layout_marginTop="12dp"/>
+        <Spinner android:id="@+id/spinnerPosition" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="20dp"/>
+
+        <Button
+            android:id="@+id/btnConfirmPrint"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:text="@string/print_btn"
+            android:textSize="18sp"
+            android:textStyle="bold"
+            android:backgroundTint="#4CAF50"
+            android:textColor="#FFFFFF"/>
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>
