@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import android.net.Uri
@@ -20,9 +21,8 @@ import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.viewpager2.widget.CompositePageTransformer
-import androidx.viewpager2.widget.MarginPageTransformer
-import androidx.viewpager2.widget.ViewPager2
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.ajprint.app.printing.*
 import com.ajprint.app.utils.LocaleHelper
 import com.ajprint.app.utils.PageComposer
@@ -31,12 +31,12 @@ import com.ajprint.app.utils.PendingBitmapHolder
 import com.ajprint.app.utils.PrinterPrefs
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
-import kotlin.math.roundToInt
 
 class PrintPreviewActivity : BaseActivity() {
 
     private var allBitmaps: List<Bitmap> = emptyList()
     private var settings = PrintJobSettings()
+    private val selectedPagesSet = mutableSetOf<Int>()
 
     private var pendingBitmaps: List<Bitmap>? = null
     private var pendingUsbDevice: UsbDevice? = null
@@ -85,24 +85,7 @@ class PrintPreviewActivity : BaseActivity() {
             registerReceiver(usbPermissionReceiver, filter)
         }
 
-        if (intent.getStringExtra("SOURCE_TYPE") == "WEBPAGE_BITMAPS") {
-            allBitmaps = PendingBitmapHolder.bitmaps ?: emptyList()
-            PendingBitmapHolder.bitmaps = null
-        } else {
-            val uriString = intent.getStringExtra("FILE_URI")
-            if (uriString != null) {
-                val uri = Uri.parse(uriString)
-                val mimeType = contentResolver.getType(uri) ?: ""
-                if (mimeType.startsWith("image/")) {
-                    contentResolver.openInputStream(uri)?.use { stream ->
-                        android.graphics.BitmapFactory.decodeStream(stream)?.let { allBitmaps = listOf(it) }
-                    }
-                } else {
-                    val pfd = contentResolver.openFileDescriptor(uri, "r")
-                    allBitmaps = PdfRenderHelper(this).renderPdfToBitmaps(pfd)
-                }
-            }
-        }
+        loadSource()
 
         if (allBitmaps.isEmpty()) {
             Toast.makeText(this, getString(R.string.error_no_file), Toast.LENGTH_SHORT).show()
@@ -126,17 +109,39 @@ class PrintPreviewActivity : BaseActivity() {
         findViewById<Button>(R.id.btnPrint).setOnClickListener { printDocument() }
     }
 
+    /** सोर्स या तो PDF/इमेज URI से आता है, या WebPrintActivity से भेजे bitmaps से */
+    private fun loadSource() {
+        if (intent.getStringExtra("SOURCE_TYPE") == "WEBPAGE_BITMAPS") {
+            allBitmaps = PendingBitmapHolder.bitmaps ?: emptyList()
+            PendingBitmapHolder.bitmaps = null
+            return
+        }
+
+        val uriString = intent.getStringExtra("FILE_URI") ?: return
+        val uri = Uri.parse(uriString)
+        val mimeType = contentResolver.getType(uri) ?: ""
+
+        if (mimeType.startsWith("image/")) {
+            contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream)?.let { allBitmaps = listOf(it) }
+            }
+        } else {
+            val pfd = contentResolver.openFileDescriptor(uri, "r")
+            allBitmaps = PdfRenderHelper(this).renderPdfToBitmaps(pfd)
+        }
+    }
+
     private fun setupPager() {
-        val pager = findViewById<ViewPager2>(R.id.pageViewPager)
-        pager.adapter = PdfPageAdapter(allBitmaps)
-        pager.offscreenPageLimit = 2
-        val peekPx = (resources.displayMetrics.widthPixels * 0.08).toInt()
-        pager.setPadding(peekPx, 0, peekPx, 0)
-        pager.clipToPadding = false
-        pager.clipChildren = false
-        val transformer = CompositePageTransformer()
-        transformer.addTransformer(MarginPageTransformer((resources.displayMetrics.density * 12).toInt()))
-        pager.setPageTransformer(transformer)
+        val recyclerView = findViewById<RecyclerView>(R.id.pageRecyclerView)
+        recyclerView.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
+        val itemWidthPx = (resources.displayMetrics.widthPixels / 2.2).toInt() // एक साथ ~2 पूरे पेज दिखेंगे
+        recyclerView.adapter = PdfPageAdapter(
+            pages = allBitmaps,
+            itemWidthPx = itemWidthPx,
+            selectedPages = selectedPagesSet,
+            isSelectionMode = { settings.pageMode == PageMode.SELECTED },
+            onSelectionChanged = { updateSummary() }
+        )
     }
 
     private fun updateSummary() {
@@ -161,7 +166,8 @@ class PrintPreviewActivity : BaseActivity() {
         .replaceFirstChar { it.uppercase() }
     private fun pageModeLabel(mode: PageMode, range: String) = when (mode) {
         PageMode.ALL -> "All"; PageMode.ODD -> "Odd"; PageMode.EVEN -> "Even"
-        PageMode.RANGE -> range.ifBlank { "All" }; PageMode.SELECTED -> "Selected"
+        PageMode.RANGE -> range.ifBlank { "All" }
+        PageMode.SELECTED -> "${selectedPagesSet.size} selected"
     }
 
     private fun openSettingsSheet() {
@@ -212,6 +218,10 @@ class PrintPreviewActivity : BaseActivity() {
                 R.id.rbPagesOdd -> PageMode.ODD
                 R.id.rbPagesEven -> PageMode.EVEN
                 R.id.rbPagesRange -> PageMode.RANGE
+                R.id.rbPagesSelected -> {
+                    if (selectedPagesSet.isEmpty()) Toast.makeText(this, "पहले नीचे पेज पर टैप करके चुनें", Toast.LENGTH_SHORT).show()
+                    PageMode.SELECTED
+                }
                 else -> PageMode.ALL
             }
             settings.multiPageMode = when (view.findViewById<RadioGroup>(R.id.rgMultiPage).checkedRadioButtonId) {
@@ -237,6 +247,7 @@ class PrintPreviewActivity : BaseActivity() {
             settings.margin = Margin.entries[spinnerMargin.selectedItemPosition]
             settings.position = GridPosition.entries[spinnerPosition.selectedItemPosition]
 
+            findViewById<RecyclerView>(R.id.pageRecyclerView).adapter?.notifyDataSetChanged()
             updateSummary()
             dialog.dismiss()
         }
@@ -249,7 +260,7 @@ class PrintPreviewActivity : BaseActivity() {
             PageMode.ALL -> (1..total).toList()
             PageMode.ODD -> (1..total).filter { it % 2 == 1 }
             PageMode.EVEN -> (1..total).filter { it % 2 == 0 }
-            PageMode.SELECTED -> settings.selectedPages.ifEmpty { (1..total).toList() }
+            PageMode.SELECTED -> selectedPagesSet.ifEmpty { (1..total).toList() }.sorted()
             PageMode.RANGE -> {
                 val range = settings.customRange
                 if (range.isBlank()) return (1..total).toList()
