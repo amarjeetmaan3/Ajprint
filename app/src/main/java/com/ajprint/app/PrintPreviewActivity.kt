@@ -214,14 +214,15 @@ class PrintPreviewActivity : BaseActivity() {
         view.findViewById<Button>(R.id.btnConfirmPrint).setOnClickListener {
             settings.copies = etCopies.text.toString().toIntOrNull()?.coerceAtLeast(1) ?: 1
             settings.customRange = etRange.text.toString().trim()
-            settings.pageMode = when (rgPages.checkedRadioButtonId) {
-                R.id.rbPagesOdd -> PageMode.ODD
-                R.id.rbPagesEven -> PageMode.EVEN
-                R.id.rbPagesRange -> PageMode.RANGE
-                R.id.rbPagesSelected -> {
+            val rgPagesRow2 = view.findViewById<RadioGroup>(R.id.rgPagesRow2)
+            settings.pageMode = when {
+                rgPagesRow2.checkedRadioButtonId == R.id.rbPagesSelected -> {
                     if (selectedPagesSet.isEmpty()) Toast.makeText(this, "पहले नीचे पेज पर टैप करके चुनें", Toast.LENGTH_SHORT).show()
                     PageMode.SELECTED
                 }
+                rgPages.checkedRadioButtonId == R.id.rbPagesOdd -> PageMode.ODD
+                rgPages.checkedRadioButtonId == R.id.rbPagesEven -> PageMode.EVEN
+                rgPages.checkedRadioButtonId == R.id.rbPagesRange -> PageMode.RANGE
                 else -> PageMode.ALL
             }
             settings.multiPageMode = when (view.findViewById<RadioGroup>(R.id.rgMultiPage).checkedRadioButtonId) {
