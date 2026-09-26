@@ -30,6 +30,9 @@ data class PrintJobSettings(
 
     // 6. Color Mode
     var isColor: Boolean = false
+
+    var pageScaling: PageScaling = PageScaling.SCALE_TO_FIT,
+    var customScalePercent: Int = 100,
 )
 
 enum class PageMode { ALL, ODD, EVEN, RANGE, SELECTED }
