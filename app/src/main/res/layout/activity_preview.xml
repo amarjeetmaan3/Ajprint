@@ -118,16 +118,15 @@
             android:layout_marginTop="4dp"/>
     </LinearLayout>
 
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Pages"
-        android:textColor="#000000"
-        android:textStyle="bold"
-        android:textSize="22sp"
-        android:padding="16dp"
-        android:background="#1A1A1A"
-        android:textColor="#FFFFFF"/>
+  <TextView
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:text="Pages"
+    android:textStyle="bold"
+    android:textSize="22sp"
+    android:padding="16dp"
+    android:background="#1A1A1A"
+    android:textColor="#FFFFFF"/>
 
     <androidx.viewpager2.widget.ViewPager2
         android:id="@+id/pageViewPager"
