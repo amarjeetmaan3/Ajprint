@@ -126,12 +126,12 @@
             android:textSize="12sp"/>
     </LinearLayout>
 
-    <androidx.viewpager2.widget.ViewPager2
-        android:id="@+id/pageViewPager"
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/pageRecyclerView"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:clipToPadding="false"
-        android:clipChildren="false"/>
+        android:paddingHorizontal="6dp"
+        android:clipToPadding="false"/>
 
 </LinearLayout>
