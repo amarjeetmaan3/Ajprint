@@ -75,7 +75,7 @@ class PrinterSelectActivity : AppCompatActivity() {
         adapter.add(option.displayName)
     }
 
-    private fun returnSelection(option: PrinterOption) {
+   private fun returnSelection(option: PrinterOption) {
         val resultIntent = Intent()
         when (option) {
             is PrinterOption.Usb -> resultIntent.putExtra("PRINTER_TYPE", "USB")
@@ -84,6 +84,14 @@ class PrinterSelectActivity : AppCompatActivity() {
                 resultIntent.putExtra("PRINTER_IP", option.printer.host)
                 resultIntent.putExtra("PRINTER_PORT", option.printer.port)
                 resultIntent.putExtra("PRINTER_NAME", option.printer.name)
+
+                // टेम्परेरी टेस्ट — प्रिंटर IPP समझता है या नहीं, टोस्ट में दिखाएगा
+                com.ajprint.app.utils.IppClient.testConnection(option.printer.host) { success, info ->
+                    runOnUiThread {
+                        val msg = if (success) "IPP कनेक्शन ✅ $info" else "IPP फेल ❌ $info"
+                        android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }
             }
         }
         setResult(RESULT_OK, resultIntent)
