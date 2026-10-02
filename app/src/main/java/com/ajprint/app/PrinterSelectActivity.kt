@@ -19,7 +19,7 @@ sealed class PrinterOption(val displayName: String) {
         PrinterOption("📶 ${printer.name}  (${printer.host})")
 }
 
-class PrinterSelectActivity : AppCompatActivity() {
+class PrinterSelectActivity : BaseActivity() {                                                            
 
     private val options = mutableListOf<PrinterOption>()
     private lateinit var adapter: ArrayAdapter<String>
