@@ -102,7 +102,7 @@ class PrintPreviewActivity : BaseActivity() {
             LocaleHelper.saveLanguage(this, LocaleHelper.nextLanguage(current))
             recreate()
         }
-        findViewById<Button>(R.id.btnSettings).setOnClickListener { openSettingsSheet() }
+        findViewById<Button>(R.id.btnSettings).setOnClickListener { openSettingsDialog() }
         findViewById<LinearLayout>(R.id.rowChoosePrinter).setOnClickListener {
             printerSelectLauncher.launch(Intent(this, PrinterSelectActivity::class.java))
         }
@@ -170,38 +170,63 @@ class PrintPreviewActivity : BaseActivity() {
         PageMode.SELECTED -> "${selectedPagesSet.size} selected"
     }
 
-    private fun openSettingsSheet() {
-        val dialog = BottomSheetDialog(this)
-        val view = layoutInflater.inflate(R.layout.bottom_sheet_settings, null)
+  private fun openSettingsDialog() {
+        val dialog = android.app.Dialog(this)
+        val view = layoutInflater.inflate(R.layout.dialog_settings, null)
         dialog.setContentView(view)
-        dialog.setOnShowListener {
-            val bottomSheet = dialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
-            bottomSheet?.let { BottomSheetBehavior.from(it).apply {
-                state = BottomSheetBehavior.STATE_EXPANDED
-                skipCollapsed = true
-            } }
-        }
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.85).toInt(),
+            android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+
+        val flipper = view.findViewById<android.widget.ViewFlipper>(R.id.flipper)
 
         val etCopies = view.findViewById<EditText>(R.id.etCopies)
-        val etRange = view.findViewById<EditText>(R.id.etPageRange)
         val rgPages = view.findViewById<RadioGroup>(R.id.rgPages)
-        val etCustomScale = view.findViewById<EditText>(R.id.etCustomScale)
+        val etRange = view.findViewById<EditText>(R.id.etPageRange)
+        val rgMultiPage = view.findViewById<RadioGroup>(R.id.rgMultiPage)
+        val rgDuplex = view.findViewById<RadioGroup>(R.id.rgDuplex)
         val rgScaling = view.findViewById<RadioGroup>(R.id.rgScaling)
+        val etCustomScale = view.findViewById<EditText>(R.id.etCustomScale)
+        val rgOrientation = view.findViewById<RadioGroup>(R.id.rgOrientation)
         val spinnerMargin = view.findViewById<Spinner>(R.id.spinnerMargin)
         val spinnerPosition = view.findViewById<Spinner>(R.id.spinnerPosition)
 
+        // मौजूदा settings से फॉर्म भरना
         etCopies.setText(settings.copies.toString())
         etRange.setText(settings.customRange)
         etRange.isEnabled = settings.pageMode == PageMode.RANGE
-        rgPages.setOnCheckedChangeListener { _, checkedId ->
-            etRange.isEnabled = checkedId == R.id.rbPagesRange
+        when (settings.pageMode) {
+            PageMode.ODD -> rgPages.check(R.id.rbPagesOdd)
+            PageMode.EVEN -> rgPages.check(R.id.rbPagesEven)
+            PageMode.RANGE -> rgPages.check(R.id.rbPagesRange)
+            PageMode.SELECTED -> rgPages.check(R.id.rbPagesSelected)
+            else -> rgPages.check(R.id.rbPagesAll)
+        }
+        rgPages.setOnCheckedChangeListener { _, id -> etRange.isEnabled = id == R.id.rbPagesRange }
+
+        when (settings.multiPageMode) {
+            MultiPageMode.MULTIPLE -> rgMultiPage.check(R.id.rbMultiple)
+            MultiPageMode.POSTER -> rgMultiPage.check(R.id.rbPoster)
+            MultiPageMode.BOOKLET -> rgMultiPage.check(R.id.rbBooklet)
+            else -> rgMultiPage.check(R.id.rbSingle)
+        }
+        when (settings.duplexMode) {
+            DuplexMode.BOTH_SIDES -> rgDuplex.check(R.id.rbBothSides)
+            DuplexMode.MANUALLY -> rgDuplex.check(R.id.rbManually)
+            else -> rgDuplex.check(R.id.rbOneSide)
         }
 
         etCustomScale.setText(settings.customScalePercent.toString())
         etCustomScale.isEnabled = settings.pageScaling == PageScaling.CUSTOM
-        rgScaling.setOnCheckedChangeListener { _, checkedId ->
-            etCustomScale.isEnabled = checkedId == R.id.rbCustomScale
+        when (settings.pageScaling) {
+            PageScaling.ACTUAL_SIZE -> rgScaling.check(R.id.rbActualSize)
+            PageScaling.SHRINK_TO_FIT -> rgScaling.check(R.id.rbShrinkToFit)
+            PageScaling.CUSTOM -> rgScaling.check(R.id.rbCustomScale)
+            else -> rgScaling.check(R.id.rbScaleToFit)
         }
+        rgScaling.setOnCheckedChangeListener { _, id -> etCustomScale.isEnabled = id == R.id.rbCustomScale }
+        rgOrientation.check(if (settings.orientation == Orientation.LANDSCAPE) R.id.rbLandscape else R.id.rbPortrait)
 
         val marginOptions = listOf("No Margin", "By Printable Area", "Narrow", "Normal", "Wide")
         spinnerMargin.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, marginOptions)
@@ -211,31 +236,69 @@ class PrintPreviewActivity : BaseActivity() {
         spinnerPosition.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, positionOptions)
         spinnerPosition.setSelection(GridPosition.entries.indexOf(settings.position))
 
-        view.findViewById<Button>(R.id.btnConfirmPrint).setOnClickListener {
+        fun refreshRootLabels() {
+            view.findViewById<TextView>(R.id.valCopies).text = settings.copies.toString()
+            view.findViewById<TextView>(R.id.valPages).text = pageModeLabel(settings.pageMode, settings.customRange)
+            view.findViewById<TextView>(R.id.valMultiPage).text = settings.multiPageMode.name.lowercase().replaceFirstChar { it.uppercase() }
+            view.findViewById<TextView>(R.id.valDuplex).text = when (settings.duplexMode) {
+                DuplexMode.BOTH_SIDES -> "Both sides"; DuplexMode.MANUALLY -> "Manually"; else -> "One side only"
+            }
+            view.findViewById<TextView>(R.id.valSizeLayout).text = "${scalingLabel(settings.pageScaling)} | ${marginLabel(settings.margin)}"
+        }
+        refreshRootLabels()
+
+        // Root रो क्लिक → संबंधित चाइल्ड खोलना
+        view.findViewById<LinearLayout>(R.id.rowCopies).setOnClickListener { flipper.displayedChild = 1 }
+        view.findViewById<LinearLayout>(R.id.rowPages).setOnClickListener { flipper.displayedChild = 2 }
+        view.findViewById<LinearLayout>(R.id.rowMultiPage).setOnClickListener { flipper.displayedChild = 3 }
+        view.findViewById<LinearLayout>(R.id.rowDuplex).setOnClickListener { flipper.displayedChild = 4 }
+        view.findViewById<LinearLayout>(R.id.rowSizeLayout).setOnClickListener { flipper.displayedChild = 5 }
+
+        // हर चाइल्ड का Back → root पर वापस
+        view.findViewById<Button>(R.id.btnCopiesBack).setOnClickListener { flipper.displayedChild = 0 }
+        view.findViewById<Button>(R.id.btnPagesBack).setOnClickListener { flipper.displayedChild = 0 }
+        view.findViewById<Button>(R.id.btnMultiPageBack).setOnClickListener { flipper.displayedChild = 0 }
+        view.findViewById<Button>(R.id.btnDuplexBack).setOnClickListener { flipper.displayedChild = 0 }
+        view.findViewById<Button>(R.id.btnSizeLayoutBack).setOnClickListener { flipper.displayedChild = 0 }
+
+        // हर चाइल्ड का OK → settings में सेव, root पर वापस, लेबल रिफ्रेश
+        view.findViewById<Button>(R.id.btnCopiesOk).setOnClickListener {
             settings.copies = etCopies.text.toString().toIntOrNull()?.coerceAtLeast(1) ?: 1
+            refreshRootLabels(); flipper.displayedChild = 0
+        }
+        view.findViewById<Button>(R.id.btnPagesOk).setOnClickListener {
             settings.customRange = etRange.text.toString().trim()
-            val rgPagesRow2 = view.findViewById<RadioGroup>(R.id.rgPagesRow2)
-            settings.pageMode = when {
-                rgPagesRow2.checkedRadioButtonId == R.id.rbPagesSelected -> {
-                    if (selectedPagesSet.isEmpty()) Toast.makeText(this, "पहले नीचे पेज पर टैप करके चुनें", Toast.LENGTH_SHORT).show()
+            settings.pageMode = when (rgPages.checkedRadioButtonId) {
+                R.id.rbPagesOdd -> PageMode.ODD
+                R.id.rbPagesEven -> PageMode.EVEN
+                R.id.rbPagesRange -> PageMode.RANGE
+                R.id.rbPagesSelected -> {
+                    if (selectedPagesSet.isEmpty()) Toast.makeText(this, "नीचे पेज पर टैप करके चुनें", Toast.LENGTH_SHORT).show()
                     PageMode.SELECTED
                 }
-                rgPages.checkedRadioButtonId == R.id.rbPagesOdd -> PageMode.ODD
-                rgPages.checkedRadioButtonId == R.id.rbPagesEven -> PageMode.EVEN
-                rgPages.checkedRadioButtonId == R.id.rbPagesRange -> PageMode.RANGE
                 else -> PageMode.ALL
             }
-            settings.multiPageMode = when (view.findViewById<RadioGroup>(R.id.rgMultiPage).checkedRadioButtonId) {
+            findViewById<RecyclerView>(R.id.pageRecyclerView).adapter?.notifyDataSetChanged()
+            refreshRootLabels(); flipper.displayedChild = 0
+        }
+        view.findViewById<Button>(R.id.btnMultiPageOk).setOnClickListener {
+            settings.multiPageMode = when (rgMultiPage.checkedRadioButtonId) {
                 R.id.rbMultiple -> MultiPageMode.MULTIPLE
                 R.id.rbPoster -> MultiPageMode.POSTER
                 R.id.rbBooklet -> MultiPageMode.BOOKLET
                 else -> MultiPageMode.SINGLE
             }
-            settings.duplexMode = when (view.findViewById<RadioGroup>(R.id.rgDuplex).checkedRadioButtonId) {
+            refreshRootLabels(); flipper.displayedChild = 0
+        }
+        view.findViewById<Button>(R.id.btnDuplexOk).setOnClickListener {
+            settings.duplexMode = when (rgDuplex.checkedRadioButtonId) {
                 R.id.rbBothSides -> DuplexMode.BOTH_SIDES
                 R.id.rbManually -> DuplexMode.MANUALLY
                 else -> DuplexMode.ONE_SIDED
             }
+            refreshRootLabels(); flipper.displayedChild = 0
+        }
+        view.findViewById<Button>(R.id.btnSizeLayoutOk).setOnClickListener {
             settings.pageScaling = when (rgScaling.checkedRadioButtonId) {
                 R.id.rbActualSize -> PageScaling.ACTUAL_SIZE
                 R.id.rbShrinkToFit -> PageScaling.SHRINK_TO_FIT
@@ -243,15 +306,27 @@ class PrintPreviewActivity : BaseActivity() {
                 else -> PageScaling.SCALE_TO_FIT
             }
             settings.customScalePercent = etCustomScale.text.toString().toIntOrNull() ?: 100
-            settings.orientation = if (view.findViewById<RadioGroup>(R.id.rgOrientation).checkedRadioButtonId == R.id.rbLandscape)
-                Orientation.LANDSCAPE else Orientation.PORTRAIT
+            settings.orientation = if (rgOrientation.checkedRadioButtonId == R.id.rbLandscape) Orientation.LANDSCAPE else Orientation.PORTRAIT
             settings.margin = Margin.entries[spinnerMargin.selectedItemPosition]
             settings.position = GridPosition.entries[spinnerPosition.selectedItemPosition]
-
             findViewById<RecyclerView>(R.id.pageRecyclerView).adapter?.notifyDataSetChanged()
+            refreshRootLabels(); flipper.displayedChild = 0
+        }
+
+        // Root का OK → पूरा डायलॉग बंद, मुख्य स्क्रीन की समरी अपडेट
+        view.findViewById<Button>(R.id.btnRootOk).setOnClickListener {
             updateSummary()
             dialog.dismiss()
         }
+
+        // फोन के Back बटन से भी: चाइल्ड स्क्रीन में हो तो root पर वापस, root में हो तो डायलॉग बंद
+        dialog.setOnKeyListener { _, keyCode, _ ->
+            if (keyCode == android.view.KeyEvent.KEYCODE_BACK) {
+                if (flipper.displayedChild != 0) { flipper.displayedChild = 0; true }
+                else { updateSummary(); dialog.dismiss(); true }
+            } else false
+        }
+
         dialog.show()
     }
 
