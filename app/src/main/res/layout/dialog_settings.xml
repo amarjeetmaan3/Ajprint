@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:background="@drawable/rounded_dialog_bg"
+    android:padding="16dp">
+
+    <ViewFlipper
+        android:id="@+id/flipper"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <!-- Child 0: Root menu -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/settings_title" android:textSize="15sp" android:textStyle="bold" android:layout_marginBottom="8dp"/>
+
+            <LinearLayout android:id="@+id/rowCopies" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:padding="10dp" android:clickable="true" android:focusable="true">
+                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Copies" android:textSize="13sp"/>
+                <TextView android:id="@+id/valCopies" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="1" android:textSize="12sp" android:textColor="#777777"/>
+            </LinearLayout>
+            <View android:layout_width="match_parent" android:layout_height="0.5dp" android:background="#E0E0E0"/>
+
+            <LinearLayout android:id="@+id/rowPages" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:padding="10dp" android:clickable="true" android:focusable="true">
+                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Pages" android:textSize="13sp"/>
+                <TextView android:id="@+id/valPages" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="All" android:textSize="12sp" android:textColor="#777777"/>
+            </LinearLayout>
+            <View android:layout_width="match_parent" android:layout_height="0.5dp" android:background="#E0E0E0"/>
+
+            <LinearLayout android:id="@+id/rowMultiPage" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:padding="10dp" android:clickable="true" android:focusable="true">
+                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Multi-Page Printing" android:textSize="13sp"/>
+                <TextView android:id="@+id/valMultiPage" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Single" android:textSize="12sp" android:textColor="#777777"/>
+            </LinearLayout>
+            <View android:layout_width="match_parent" android:layout_height="0.5dp" android:background="#E0E0E0"/>
+
+            <LinearLayout android:id="@+id/rowDuplex" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:padding="10dp" android:clickable="true" android:focusable="true">
+                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Double-Sided Printing" android:textSize="13sp"/>
+                <TextView android:id="@+id/valDuplex" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="One side only" android:textSize="12sp" android:textColor="#777777"/>
+            </LinearLayout>
+            <View android:layout_width="match_parent" android:layout_height="0.5dp" android:background="#E0E0E0"/>
+
+            <LinearLayout android:id="@+id/rowSizeLayout" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:padding="10dp" android:clickable="true" android:focusable="true">
+                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Size &amp; Layout" android:textSize="13sp"/>
+                <TextView android:id="@+id/valSizeLayout" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Scale to fit" android:textSize="11sp" android:textColor="#777777"/>
+            </LinearLayout>
+            <View android:layout_width="match_parent" android:layout_height="0.5dp" android:background="#E0E0E0" android:layout_marginBottom="12dp"/>
+
+            <Button android:id="@+id/btnRootOk" android:layout_width="match_parent" android:layout_height="44dp" android:text="OK" android:textSize="14sp" android:backgroundTint="#4CAF50" android:textColor="#FFFFFF"/>
+        </LinearLayout>
+
+        <!-- Child 1: Copies -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Copies" android:textSize="14sp" android:textStyle="bold" android:layout_marginBottom="10dp"/>
+            <EditText android:id="@+id/etCopies" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="number" android:textSize="13sp" android:layout_marginBottom="14dp"/>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                <Button android:id="@+id/btnCopiesBack" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="Back" android:textSize="13sp" android:layout_marginEnd="6dp"/>
+                <Button android:id="@+id/btnCopiesOk" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="OK" android:textSize="13sp" android:backgroundTint="#4CAF50" android:textColor="#FFFFFF"/>
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Child 2: Pages -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Pages" android:textSize="14sp" android:textStyle="bold" android:layout_marginBottom="10dp"/>
+            <RadioGroup android:id="@+id/rgPages" android:layout_width="match_parent" android:layout_height="wrap_content">
+                <RadioButton android:id="@+id/rbPagesAll" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="All" android:textSize="13sp" android:checked="true"/>
+                <RadioButton android:id="@+id/rbPagesOdd" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Odd" android:textSize="13sp"/>
+                <RadioButton android:id="@+id/rbPagesEven" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Even" android:textSize="13sp"/>
+                <RadioButton android:id="@+id/rbPagesRange" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Range" android:textSize="13sp"/>
+                <RadioButton android:id="@+id/rbPagesSelected" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Selected (tap pages below)" android:textSize="13sp"/>
+            </RadioGroup>
+            <EditText android:id="@+id/etPageRange" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="e.g. 1-3, 5" android:enabled="false" android:textSize="13sp" android:layout_marginVertical="10dp"/>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                <Button android:id="@+id/btnPagesBack" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="Back" android:textSize="13sp" android:layout_marginEnd="6dp"/>
+                <Button android:id="@+id/btnPagesOk" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="OK" android:textSize="13sp" android:backgroundTint="#4CAF50" android:textColor="#FFFFFF"/>
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Child 3: Multi-Page Printing -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Multi-Page Printing" android:textSize="14sp" android:textStyle="bold" android:layout_marginBottom="10dp"/>
+            <RadioGroup android:id="@+id/rgMultiPage" android:layout_width="match_parent" android:layout_height="wrap_content">
+                <RadioButton android:id="@+id/rbSingle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Single" android:textSize="13sp" android:checked="true"/>
+                <RadioButton android:id="@+id/rbMultiple" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Multiple" android:textSize="13sp"/>
+                <RadioButton android:id="@+id/rbPoster" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Poster" android:textSize="13sp"/>
+                <RadioButton android:id="@+id/rbBooklet" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Booklet" android:textSize="13sp"/>
+            </RadioGroup>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="14dp">
+                <Button android:id="@+id/btnMultiPageBack" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="Back" android:textSize="13sp" android:layout_marginEnd="6dp"/>
+                <Button android:id="@+id/btnMultiPageOk" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="OK" android:textSize="13sp" android:backgroundTint="#4CAF50" android:textColor="#FFFFFF"/>
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Child 4: Double-Sided -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Double-Sided Printing" android:textSize="14sp" android:textStyle="bold" android:layout_marginBottom="10dp"/>
+            <RadioGroup android:id="@+id/rgDuplex" android:layout_width="match_parent" android:layout_height="wrap_content">
+                <RadioButton android:id="@+id/rbOneSide" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="One side only" android:textSize="13sp" android:checked="true"/>
+                <RadioButton android:id="@+id/rbBothSides" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Both sides" android:textSize="13sp"/>
+                <RadioButton android:id="@+id/rbManually" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Manually" android:textSize="13sp"/>
+            </RadioGroup>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="14dp">
+                <Button android:id="@+id/btnDuplexBack" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="Back" android:textSize="13sp" android:layout_marginEnd="6dp"/>
+                <Button android:id="@+id/btnDuplexOk" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="OK" android:textSize="13sp" android:backgroundTint="#4CAF50" android:textColor="#FFFFFF"/>
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Child 5: Size & Layout -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Size &amp; Layout" android:textSize="14sp" android:textStyle="bold" android:layout_marginBottom="8dp"/>
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Page Scaling" android:textSize="12sp" android:textColor="#777777"/>
+            <RadioGroup android:id="@+id/rgScaling" android:layout_width="match_parent" android:layout_height="wrap_content">
+                <RadioButton android:id="@+id/rbActualSize" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Actual Size" android:textSize="13sp"/>
+                <RadioButton android:id="@+id/rbScaleToFit" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Scale to Fit" android:textSize="13sp" android:checked="true"/>
+                <RadioButton android:id="@+id/rbShrinkToFit" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Shrink to Fit" android:textSize="13sp"/>
+                <RadioButton android:id="@+id/rbCustomScale" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Custom" android:textSize="13sp"/>
+            </RadioGroup>
+            <EditText android:id="@+id/etCustomScale" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="100" android:inputType="number" android:enabled="false" android:textSize="13sp" android:layout_marginBottom="10dp"/>
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Orientation" android:textSize="12sp" android:textColor="#777777"/>
+            <RadioGroup android:id="@+id/rgOrientation" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                <RadioButton android:id="@+id/rbPortrait" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Portrait" android:textSize="13sp" android:checked="true"/>
+                <RadioButton android:id="@+id/rbLandscape" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Landscape" android:textSize="13sp"/>
+            </RadioGroup>
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Margins" android:textSize="12sp" android:textColor="#777777" android:layout_marginTop="8dp"/>
+            <Spinner android:id="@+id/spinnerMargin" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Position" android:textSize="12sp" android:textColor="#777777" android:layout_marginTop="8dp"/>
+            <Spinner android:id="@+id/spinnerPosition" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="14dp"/>
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                <Button android:id="@+id/btnSizeLayoutBack" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="Back" android:textSize="13sp" android:layout_marginEnd="6dp"/>
+                <Button android:id="@+id/btnSizeLayoutOk" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="OK" android:textSize="13sp" android:backgroundTint="#4CAF50" android:textColor="#FFFFFF"/>
+            </LinearLayout>
+        </LinearLayout>
+
+    </ViewFlipper>
+</LinearLayout>
