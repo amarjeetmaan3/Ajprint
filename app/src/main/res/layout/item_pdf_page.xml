@@ -8,7 +8,8 @@
         android:id="@+id/imgPage"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#FFFFFF"
+        android:background="@drawable/page_border"
+        android:padding="2dp"
         android:scaleType="fitCenter"
         android:elevation="2dp"/>
 
