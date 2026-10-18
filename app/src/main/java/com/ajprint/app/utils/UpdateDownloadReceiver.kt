@@ -15,21 +15,25 @@ class UpdateDownloadReceiver : BroadcastReceiver() {
         val downloadId = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
         if (downloadId < 0L) return
 
+        val prefs = context.getSharedPreferences(UpdateChecker.PREFS, Context.MODE_PRIVATE)
+        if (prefs.getLong(UpdateChecker.KEY_DOWNLOAD_ID, -2L) != downloadId) return
+
         val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-        val query = DownloadManager.Query().setFilterById(downloadId)
-        val cursor = manager.query(query) ?: return
+        val cursor = manager.query(DownloadManager.Query().setFilterById(downloadId)) ?: return
         val successful = cursor.use {
             if (!it.moveToFirst()) return
-            val statusIndex = it.getColumnIndex(DownloadManager.COLUMN_STATUS)
-            statusIndex >= 0 && it.getInt(statusIndex) == DownloadManager.STATUS_SUCCESSFUL
+            val index = it.getColumnIndex(DownloadManager.COLUMN_STATUS)
+            index >= 0 && it.getInt(index) == DownloadManager.STATUS_SUCCESSFUL
         }
         if (!successful) {
+            prefs.edit().remove(UpdateChecker.KEY_DOWNLOAD_ID).apply()
             Log.w("AJ_UPDATE", "Update download did not complete successfully")
             return
         }
 
         val file = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "ajprint_update.apk")
         if (!file.isFile || file.length() == 0L) {
+            prefs.edit().remove(UpdateChecker.KEY_DOWNLOAD_ID).apply()
             Log.w("AJ_UPDATE", "Downloaded APK is missing or empty")
             return
         }
@@ -39,6 +43,7 @@ class UpdateDownloadReceiver : BroadcastReceiver() {
                 setDataAndType(apkUri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
+            prefs.edit().remove(UpdateChecker.KEY_DOWNLOAD_ID).apply()
             context.startActivity(installIntent)
         } catch (e: Exception) {
             Log.e("AJ_UPDATE", "Could not open APK installer", e)
