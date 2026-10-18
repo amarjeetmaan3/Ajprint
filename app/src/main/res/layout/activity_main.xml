@@ -49,5 +49,14 @@
         android:layout_height="50dp"
         android:text="@string/btn_language"
         android:textSize="14sp"
+        android:layout_marginBottom="10dp"
         android:backgroundTint="#9E9E9E" />
+
+    <Button
+        android:id="@+id/btnCheckUpdates"
+        android:layout_width="match_parent"
+        android:layout_height="50dp"
+        android:text="अपडेट चेक करें"
+        android:textSize="14sp"
+        android:backgroundTint="#607D8B" />
 </LinearLayout>
