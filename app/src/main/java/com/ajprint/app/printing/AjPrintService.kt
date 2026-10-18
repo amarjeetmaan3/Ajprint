@@ -39,6 +39,7 @@ class AjPrintService : PrintService() {
                 val endpoint = decodeEndpoint(printerId.localId)
                     ?: throw IllegalArgumentException("Invalid printer endpoint")
                 val pfd = printJob.document.data
+                    ?: throw IllegalStateException("Print document data is unavailable")
                 bitmaps = try {
                     PdfRenderHelper(this).renderPdfToBitmaps(pfd)
                 } finally {
