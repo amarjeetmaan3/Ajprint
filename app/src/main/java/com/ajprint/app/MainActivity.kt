@@ -27,6 +27,18 @@ class MainActivity : BaseActivity() {
     }
 
     private val downloadReceiver = UpdateDownloadReceiver()
+    private var pendingUpdateUrl: String? = null
+
+    private val installPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        val url = pendingUpdateUrl
+        pendingUpdateUrl = null
+        if (url != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            packageManager.canRequestPackageInstalls()) {
+            UpdateChecker.downloadAndInstall(this, url)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -72,7 +84,10 @@ class MainActivity : BaseActivity() {
                         .setMessage("वर्जन ${info.versionName} आ गया है। अभी अपडेट करें?")
                         .setPositiveButton("डाउनलोड करें") { _, _ ->
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
-                                startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+                                pendingUpdateUrl = info.downloadUrl
+                                installPermissionLauncher.launch(
+                                    Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+                                )
                             } else {
                                 UpdateChecker.downloadAndInstall(this, info.downloadUrl)
                             }
