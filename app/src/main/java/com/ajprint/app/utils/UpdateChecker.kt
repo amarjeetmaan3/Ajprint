@@ -12,6 +12,8 @@ import java.net.URL
 object UpdateChecker {
     private const val TAG = "AJ_UPDATE"
     private const val REPO = "amarjeetmaan3/Ajprint"
+    const val PREFS = "ajprint_update"
+    const val KEY_DOWNLOAD_ID = "download_id"
 
     data class UpdateInfo(val versionCode: Int, val versionName: String, val downloadUrl: String)
 
@@ -58,6 +60,8 @@ object UpdateChecker {
             .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, "ajprint_update.apk")
             .setMimeType("application/vnd.android.package-archive")
         val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-        return manager.enqueue(request)
+        val id = manager.enqueue(request)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_DOWNLOAD_ID, id).apply()
+        return id
     }
 }
