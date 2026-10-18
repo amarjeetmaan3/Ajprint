@@ -2,9 +2,10 @@ name: Android Build CI
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "fix/printing-engine-and-security" ]
   pull_request:
     branches: [ "main" ]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -32,6 +33,11 @@ jobs:
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
 
+    - name: Audit updater distribution configuration
+      if: env.HAS_RELEASE_SIGNING != 'true'
+      run: |
+        echo "::warning::This run builds a DEBUG APK only. The in-app updater checks the private GitHub repository's Releases API, which an installed app cannot read anonymously. Update delivery needs an accessible public release feed and a stable release signing key."
+
     - name: Build Signed Release APK
       if: env.HAS_RELEASE_SIGNING == 'true'
       run: ./gradlew assembleRelease -PVERSION_CODE=${{ github.run_number }}
@@ -44,10 +50,6 @@ jobs:
     - name: Build Debug APK (signing secrets not configured)
       if: env.HAS_RELEASE_SIGNING != 'true'
       run: ./gradlew assembleDebug -PVERSION_CODE=${{ github.run_number }}
-
-    - name: Explain Debug-only build
-      if: env.HAS_RELEASE_SIGNING != 'true'
-      run: echo "::warning::Built a DEBUG APK only. To enable update-compatible signed release APKs, configure AJPRINT_STORE_PASSWORD, AJPRINT_KEY_PASSWORD, and AJPRINT_KEY_ALIAS repository secrets."
 
     - name: Upload Signed Release APK
       if: env.HAS_RELEASE_SIGNING == 'true'
