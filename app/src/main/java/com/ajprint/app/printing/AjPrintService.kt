@@ -4,7 +4,7 @@ import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.print.PrintAttributes
-import android.print.PrintJob
+import android.printservice.PrintJob
 import android.print.PrinterCapabilitiesInfo
 import android.print.PrinterId
 import android.print.PrinterInfo
@@ -12,6 +12,8 @@ import android.printservice.PrintService
 import android.printservice.PrinterDiscoverySession
 import android.util.Base64
 import android.util.Log
+import android.os.Handler
+import android.os.Looper
 import com.ajprint.app.utils.EscPosHelper
 import com.ajprint.app.utils.PdfRenderHelper
 import java.net.Socket
@@ -32,7 +34,9 @@ class AjPrintService : PrintService() {
         Thread {
             var bitmaps = emptyList<android.graphics.Bitmap>()
             try {
-                val endpoint = decodeEndpoint(printJob.info.printerId.localId)
+                val printerId = printJob.info.printerId
+                    ?: throw IllegalArgumentException("No printer selected")
+                val endpoint = decodeEndpoint(printerId.localId)
                     ?: throw IllegalArgumentException("Invalid printer endpoint")
                 val pfd = printJob.document.data
                 bitmaps = try {
@@ -48,10 +52,10 @@ class AjPrintService : PrintService() {
                         output.flush()
                     }
                 }
-                printJob.complete()
+                Handler(Looper.getMainLooper()).post { if (!printJob.isCancelled) printJob.complete() }
             } catch (e: Exception) {
                 Log.e(TAG, "System print job failed", e)
-                printJob.fail(e.message ?: "Printing failed. Check printer protocol and connection.")
+                Handler(Looper.getMainLooper()).post { if (!printJob.isCancelled && !printJob.isCompleted) printJob.fail(e.message ?: "Printing failed. Check printer protocol and connection.") }
             } finally {
                 bitmaps.forEach { if (!it.isRecycled) it.recycle() }
             }
