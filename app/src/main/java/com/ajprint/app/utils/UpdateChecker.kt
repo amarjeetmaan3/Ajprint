@@ -27,7 +27,11 @@ object UpdateChecker {
                 connection.readTimeout = 8000
                 val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
                 val tag = json.optString("tag_name", "")
-                val remoteVersionCode = tag.removePrefix("v").toIntOrNull() ?: 0
+                // Release tags use v1.0.<versionCode>; also accept legacy v<versionCode> tags.
+                val normalizedTag = tag.removePrefix("v")
+                val remoteVersionCode = normalizedTag.substringAfterLast('.').toIntOrNull()
+                    ?: normalizedTag.toIntOrNull()
+                    ?: 0
                 val versionName = json.optString("name", tag)
                 var apkUrl: String? = null
                 val assets = json.optJSONArray("assets")
