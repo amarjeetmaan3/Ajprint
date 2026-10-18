@@ -18,10 +18,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.AJPrint">
 
-        <activity
-            android:name=".MainActivity"
-            android:exported="true"
-            android:launchMode="singleTask">
+        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -40,14 +37,13 @@
             <intent-filter>
                 <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
             </intent-filter>
-            <meta-data
-                android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
-                android:resource="@xml/usb_device_filter" />
+            <meta-data android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" android:resource="@xml/usb_device_filter" />
         </activity>
 
-        <receiver
-            android:name=".utils.UpdateDownloadReceiver"
-            android:exported="true">
+        <activity android:name=".UpdatesActivity" android:exported="false" />
+        <activity android:name=".PrivacyPolicyActivity" android:exported="false" />
+
+        <receiver android:name=".utils.UpdateDownloadReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.DOWNLOAD_COMPLETE" />
             </intent-filter>
@@ -58,9 +54,7 @@
             android:authorities="${applicationId}.fileprovider"
             android:exported="false"
             android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/file_paths" />
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
         </provider>
 
         <activity android:name=".PrintPreviewActivity" android:exported="false" />
@@ -75,9 +69,7 @@
             <intent-filter>
                 <action android:name="android.printservice.PrintService" />
             </intent-filter>
-            <meta-data
-                android:name="android.printservice"
-                android:resource="@xml/aj_print_service" />
+            <meta-data android:name="android.printservice" android:resource="@xml/aj_print_service" />
         </service>
     </application>
 </manifest>

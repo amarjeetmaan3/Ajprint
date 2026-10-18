@@ -3,67 +3,122 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:gravity="center"
-    android:padding="24dp"
     android:background="#F5F5F5">
 
-    <ImageView
-        android:layout_width="88dp"
-        android:layout_height="88dp"
-        android:layout_marginBottom="12dp"
-        android:contentDescription="@string/app_name"
-        android:src="@drawable/ajprint_logo" />
-
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="@string/app_name"
-        android:textSize="32sp"
-        android:textStyle="bold"
-        android:textColor="#123B67"
-        android:layout_marginBottom="24dp" />
-
-    <Button
-        android:id="@+id/btnDocuments"
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="70dp"
-        android:text="@string/btn_documents"
-        android:textSize="18sp"
-        android:layout_marginBottom="16dp"
-        android:backgroundTint="#2196F3" />
+        android:layout_height="56dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:background="#FFFFFF">
 
-    <Button
-        android:id="@+id/btnPhotos"
-        android:layout_width="match_parent"
-        android:layout_height="70dp"
-        android:text="@string/btn_photos"
-        android:textSize="18sp"
-        android:layout_marginBottom="16dp"
-        android:backgroundTint="#4CAF50" />
+        <Button
+            android:id="@+id/btnLangEnglish"
+            android:layout_width="40dp"
+            android:layout_height="42dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:padding="0dp"
+            android:text="A"
+            android:textStyle="bold"
+            android:contentDescription="@string/language_english"
+            android:backgroundTint="#E3EAF2" />
 
-    <Button
-        android:id="@+id/btnWebpages"
-        android:layout_width="match_parent"
-        android:layout_height="70dp"
-        android:text="@string/btn_webpages"
-        android:textSize="18sp"
-        android:layout_marginBottom="16dp"
-        android:backgroundTint="#FF9800" />
+        <Button
+            android:id="@+id/btnLangPunjabi"
+            android:layout_width="40dp"
+            android:layout_height="42dp"
+            android:layout_marginStart="4dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:padding="0dp"
+            android:text="ਪ"
+            android:textStyle="bold"
+            android:contentDescription="@string/language_punjabi"
+            android:backgroundTint="#E3EAF2" />
 
-    <Button
-        android:id="@+id/btnLanguage"
-        android:layout_width="match_parent"
-        android:layout_height="50dp"
-        android:text="@string/btn_language"
-        android:textSize="14sp"
-        android:layout_marginBottom="10dp"
-        android:backgroundTint="#9E9E9E" />
+        <Button
+            android:id="@+id/btnLangHindi"
+            android:layout_width="40dp"
+            android:layout_height="42dp"
+            android:layout_marginStart="4dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:padding="0dp"
+            android:text="अ"
+            android:textStyle="bold"
+            android:contentDescription="@string/language_hindi"
+            android:backgroundTint="#E3EAF2" />
 
-    <Button
-        android:id="@+id/btnCheckUpdates"
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <Button
+            android:id="@+id/btnMore"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:padding="0dp"
+            android:text="⋮"
+            android:textSize="28sp"
+            android:contentDescription="@string/menu_more"
+            android:backgroundTint="#FFFFFF"
+            android:textColor="#123B67" />
+    </LinearLayout>
+
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="50dp"
-        android:text="अपडेट चेक करें"
-        android:textSize="14sp"
-        android:backgroundTint="#607D8B" />
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:gravity="center"
+        android:padding="24dp">
+
+        <ImageView
+            android:layout_width="88dp"
+            android:layout_height="88dp"
+            android:layout_marginBottom="12dp"
+            android:contentDescription="@string/app_name"
+            android:src="@drawable/ajprint_logo" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/app_name"
+            android:textSize="32sp"
+            android:textStyle="bold"
+            android:textColor="#123B67"
+            android:layout_marginBottom="24dp" />
+
+        <Button
+            android:id="@+id/btnDocuments"
+            android:layout_width="match_parent"
+            android:layout_height="70dp"
+            android:text="@string/btn_documents"
+            android:textSize="18sp"
+            android:layout_marginBottom="16dp"
+            android:backgroundTint="#2196F3" />
+
+        <Button
+            android:id="@+id/btnPhotos"
+            android:layout_width="match_parent"
+            android:layout_height="70dp"
+            android:text="@string/btn_photos"
+            android:textSize="18sp"
+            android:layout_marginBottom="16dp"
+            android:backgroundTint="#4CAF50" />
+
+        <Button
+            android:id="@+id/btnWebpages"
+            android:layout_width="match_parent"
+            android:layout_height="70dp"
+            android:text="@string/btn_webpages"
+            android:textSize="18sp"
+            android:backgroundTint="#FF9800" />
+    </LinearLayout>
 </LinearLayout>

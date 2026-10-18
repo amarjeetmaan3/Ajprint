@@ -5,6 +5,40 @@
     <string name="btn_photos">🖼️ Photos</string>
     <string name="btn_webpages">🌐 Webpages</string>
     <string name="btn_language">🌐 Language: English</string>
+    <string name="language_english">English</string>
+    <string name="language_hindi">Hindi</string>
+    <string name="language_punjabi">Punjabi</string>
+    <string name="menu_more">More options</string>
+    <string name="menu_privacy_policy">Privacy Policy</string>
+    <string name="menu_updates">Updates</string>
+    <string name="current_version">Version currently installed: %1$s</string>
+    <string name="update_press_check">Press “Check Updates” to check whether a newer version is available.</string>
+    <string name="check_updates">Check Updates</string>
+    <string name="download_update">Download update</string>
+    <string name="update_checking">Checking for updates…</string>
+    <string name="update_available">New version available: %1$s</string>
+    <string name="update_latest">You already have the latest version.</string>
+    <string name="update_check_failed">Could not check for updates (%1$s). Check your internet connection and release access.</string>
+    <string name="update_downloading">Download started. Follow the download notification to see progress.</string>
+    <string name="update_download_error">Could not start the download: %1$s</string>
+    <string name="back">Back</string>
+    <string name="privacy_policy_body">Privacy Policy — AJ Print
+
+AJ Print helps you select documents or images, open webpages, preview content, and send supported content to a printer.
+
+Information and files: Files that you choose are opened to provide the feature you requested. Do not select files containing information you do not want processed by the app or your printer. Printing and printer communication may send selected content to devices on your network.
+
+Network access: The app uses internet access for webpage features and to check whether an app update is available. Update checks contact the configured release service. Downloading an update transfers the APK from its release host.
+
+Data collection: AJ Print does not require you to create an account to use its core printing features. This app build does not intentionally ask you to submit personal profile information. Your device, Android, network, browser, or printer may maintain their own technical logs.
+
+Sharing: Content you choose to print may be sent to the printer you select. Review the destination before printing and avoid printing sensitive information on shared printers.
+
+Security and children: Keep your device secure and use the app with appropriate supervision for children. No software or network transmission can be guaranteed completely secure.
+
+Changes and contact: This policy may be updated as app features change. For questions, contact the app publisher through the channel where you obtained AJ Print.
+
+Last updated: 18 October 2026.</string>
     <string name="print_preview_title">Print Preview</string>
     <string name="print_btn">🖨️ PRINT</string>
     <string name="settings_title">Print Settings</string>

@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Environment
 import android.util.Log
 import org.json.JSONObject
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -16,22 +17,31 @@ object UpdateChecker {
     const val KEY_DOWNLOAD_ID = "download_id"
 
     data class UpdateInfo(val versionCode: Int, val versionName: String, val downloadUrl: String)
+    data class UpdateCheckResult(
+        val info: UpdateInfo? = null,
+        val isLatest: Boolean = false,
+        val errorMessage: String? = null
+    )
 
-    fun checkForUpdate(currentVersionCode: Int, onResult: (UpdateInfo?) -> Unit) {
+    fun checkForUpdate(currentVersionCode: Int, onResult: (UpdateCheckResult) -> Unit) {
         Thread {
             var connection: HttpURLConnection? = null
             try {
                 connection = URL("https://api.github.com/repos/$REPO/releases/latest").openConnection() as HttpURLConnection
                 connection.setRequestProperty("Accept", "application/vnd.github+json")
-                connection.connectTimeout = 8000
-                connection.readTimeout = 8000
+                connection.connectTimeout = 10000
+                connection.readTimeout = 10000
+                val responseCode = connection.responseCode
+                if (responseCode !in 200..299) {
+                    throw IOException("HTTP $responseCode")
+                }
                 val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
                 val tag = json.optString("tag_name", "")
-                // Release tags use v1.0.<versionCode>; also accept legacy v<versionCode> tags.
                 val normalizedTag = tag.removePrefix("v")
                 val remoteVersionCode = normalizedTag.substringAfterLast('.').toIntOrNull()
                     ?: normalizedTag.toIntOrNull()
                     ?: 0
+                if (remoteVersionCode <= 0) throw IOException("Invalid release version")
                 val versionName = json.optString("name", tag)
                 var apkUrl: String? = null
                 val assets = json.optJSONArray("assets")
@@ -44,11 +54,15 @@ object UpdateChecker {
                         }
                     }
                 }
-                onResult(if (remoteVersionCode > currentVersionCode && apkUrl != null)
-                    UpdateInfo(remoteVersionCode, versionName, apkUrl) else null)
+                if (remoteVersionCode > currentVersionCode) {
+                    if (apkUrl == null) throw IOException("Release has no APK asset")
+                    onResult(UpdateCheckResult(info = UpdateInfo(remoteVersionCode, versionName, apkUrl)))
+                } else {
+                    onResult(UpdateCheckResult(isLatest = true))
+                }
             } catch (e: Exception) {
                 Log.e(TAG, "Update check failed: ${e.message}")
-                onResult(null)
+                onResult(UpdateCheckResult(errorMessage = e.message ?: "Network error"))
             } finally {
                 connection?.disconnect()
             }
