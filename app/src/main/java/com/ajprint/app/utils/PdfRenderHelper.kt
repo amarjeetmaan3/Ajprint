@@ -7,52 +7,62 @@ import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 
 class PdfRenderHelper(private val context: Context) {
-
-    // 1. प्रिंटिंग के लिए सारे पेजेस का हाई-क्वालिटी Bitmap बनाना
+    /**
+     * Render pages for the current preview/print pipeline.
+     * Note: this API still returns all page bitmaps; large-document lazy rendering is a separate
+     * follow-up because the preview adapter currently expects a complete List<Bitmap>.
+     */
     fun renderPdfToBitmaps(pfd: ParcelFileDescriptor?): List<Bitmap> {
+        if (pfd == null) return emptyList()
         val bitmaps = mutableListOf<Bitmap>()
-        if (pfd == null) return bitmaps
-
-        val pdfRenderer = PdfRenderer(pfd)
-        val pageCount = pdfRenderer.pageCount
-
-        for (i in 0 until pageCount) {
-            val page = pdfRenderer.openPage(i)
-            val bitmap = Bitmap.createBitmap(
-                page.width * 2, 
-                page.height * 2, 
-                Bitmap.Config.ARGB_8888
-            )
-            bitmap.eraseColor(Color.WHITE)
-            page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
-            bitmaps.add(bitmap)
-            page.close()
+        val renderer = PdfRenderer(pfd)
+        try {
+            for (i in 0 until renderer.pageCount) {
+                val page = renderer.openPage(i)
+                try {
+                    val bitmap = Bitmap.createBitmap(page.width * 2, page.height * 2, Bitmap.Config.ARGB_8888)
+                    try {
+                        bitmap.eraseColor(Color.WHITE)
+                        page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+                        bitmaps.add(bitmap)
+                    } catch (e: Exception) {
+                        bitmap.recycle()
+                        throw e
+                    }
+                } finally {
+                    page.close()
+                }
+            }
+            return bitmaps
+        } catch (e: Exception) {
+            bitmaps.forEach { if (!it.isRecycled) it.recycle() }
+            throw e
+        } finally {
+            renderer.close()
         }
-        pdfRenderer.close()
-        return bitmaps
     }
 
-    // 2. स्क्रीन पर प्रीव्यू दिखाने के लिए (PrintPreviewActivity के लिए)
     fun generatePreviewBitmap(pfd: ParcelFileDescriptor?, pageIndex: Int): Bitmap? {
         if (pfd == null) return null
-        
-        val pdfRenderer = PdfRenderer(pfd)
-        if (pageIndex >= pdfRenderer.pageCount) {
-            pdfRenderer.close()
-            return null
+        val renderer = PdfRenderer(pfd)
+        try {
+            if (pageIndex < 0 || pageIndex >= renderer.pageCount) return null
+            val page = renderer.openPage(pageIndex)
+            try {
+                val bitmap = Bitmap.createBitmap(page.width * 2, page.height * 2, Bitmap.Config.ARGB_8888)
+                try {
+                    bitmap.eraseColor(Color.WHITE)
+                    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    return bitmap
+                } catch (e: Exception) {
+                    bitmap.recycle()
+                    throw e
+                }
+            } finally {
+                page.close()
+            }
+        } finally {
+            renderer.close()
         }
-        
-        val page = pdfRenderer.openPage(pageIndex)
-        val bitmap = Bitmap.createBitmap(
-            page.width * 2, 
-            page.height * 2, 
-            Bitmap.Config.ARGB_8888
-        )
-        bitmap.eraseColor(Color.WHITE)
-        page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-        
-        page.close()
-        pdfRenderer.close()
-        return bitmap
     }
 }
