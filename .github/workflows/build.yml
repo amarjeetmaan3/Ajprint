@@ -65,12 +65,24 @@ jobs:
         name: AJPrint-App-Debug-Only
         path: app/build/outputs/apk/debug/app-debug.apk
 
-    - name: Publish GitHub Release
+    - name: Publish Signed GitHub Release
       if: github.ref == 'refs/heads/main' && env.HAS_RELEASE_SIGNING == 'true'
       uses: softprops/action-gh-release@v2
       with:
         tag_name: v1.0.${{ github.run_number }}
         name: AJPrint v1.0.${{ github.run_number }}
         files: app/build/outputs/apk/release/app-release.apk
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Publish Debug GitHub Release (no signing secrets)
+      if: github.ref == 'refs/heads/main' && env.HAS_RELEASE_SIGNING != 'true'
+      uses: softprops/action-gh-release@v2
+      with:
+        tag_name: v1.0.${{ github.run_number }}
+        name: AJPrint v1.0.${{ github.run_number }} (Debug build - not for in-place updates)
+        body: |
+          Automated debug build. This APK is provided for testing only and may not install as an update over an existing AJPrint installation because its signing certificate may differ. Configure the stable release signing key before distributing production updates.
+        files: app/build/outputs/apk/debug/app-debug.apk
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
