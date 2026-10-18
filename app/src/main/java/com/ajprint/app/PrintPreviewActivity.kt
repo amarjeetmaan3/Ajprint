@@ -126,8 +126,9 @@ class PrintPreviewActivity : BaseActivity() {
                 BitmapFactory.decodeStream(stream)?.let { allBitmaps = listOf(it) }
             }
         } else {
-            val pfd = contentResolver.openFileDescriptor(uri, "r")
-            allBitmaps = PdfRenderHelper(this).renderPdfToBitmaps(pfd)
+            allBitmaps = contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                PdfRenderHelper(this).renderPdfToBitmaps(pfd)
+            } ?: emptyList()
         }
     }
 

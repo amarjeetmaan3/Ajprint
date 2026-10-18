@@ -2,9 +2,7 @@ package com.ajprint.app
 
 import android.app.AlertDialog
 import android.content.Context
-import android.app.DownloadManager
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -14,7 +12,6 @@ import android.widget.Button
 import androidx.activity.result.contract.ActivityResultContracts
 import com.ajprint.app.utils.LocaleHelper
 import com.ajprint.app.utils.UpdateChecker
-import com.ajprint.app.utils.UpdateDownloadReceiver
 
 class MainActivity : BaseActivity() {
 
@@ -26,7 +23,18 @@ class MainActivity : BaseActivity() {
         if (uri != null) openPreview(uri)
     }
 
-    private val downloadReceiver = UpdateDownloadReceiver()
+    private var pendingUpdateUrl: String? = null
+
+    private val installPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        val url = pendingUpdateUrl
+        pendingUpdateUrl = null
+        if (url != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            packageManager.canRequestPackageInstalls()) {
+            UpdateChecker.downloadAndInstall(this, url)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -49,35 +57,45 @@ class MainActivity : BaseActivity() {
         btnLanguage.setOnClickListener {
             val current = LocaleHelper.getSavedLanguage(this)
             LocaleHelper.saveLanguage(this, LocaleHelper.nextLanguage(current))
-            recreate() // नई भाषा तुरंत लागू करने के लिए स्क्रीन रीलोड
+            recreate()
         }
 
-        registerReceiver(
-            downloadReceiver,
-            IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Context.RECEIVER_EXPORTED else 0
-        )
+        findViewById<Button>(R.id.btnCheckUpdates).setOnClickListener {
+            checkForAppUpdate(showUpToDateMessage = true)
+        }
+
+        // Automatically check on launch; users can also check manually from the home screen.
         checkForAppUpdate()
     }
 
-    private fun checkForAppUpdate() {
+    private fun checkForAppUpdate(showUpToDateMessage: Boolean = false) {
         val currentVersionCode = packageManager.getPackageInfo(packageName, 0).let {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) it.longVersionCode.toInt() else @Suppress("DEPRECATION") it.versionCode
         }
         UpdateChecker.checkForUpdate(currentVersionCode) { info ->
-            if (info != null) {
-                runOnUiThread {
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (info != null) {
                     AlertDialog.Builder(this)
                         .setTitle("नया वर्जन उपलब्ध है")
                         .setMessage("वर्जन ${info.versionName} आ गया है। अभी अपडेट करें?")
-                        .setPositiveButton("डाउनलोड करें") { _, _ ->
+                        .setPositiveButton("डाउनलोड और अपडेट") { _, _ ->
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
-                                startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+                                pendingUpdateUrl = info.downloadUrl
+                                installPermissionLauncher.launch(
+                                    Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+                                )
                             } else {
                                 UpdateChecker.downloadAndInstall(this, info.downloadUrl)
                             }
                         }
                         .setNegativeButton("बाद में", null)
+                        .show()
+                } else if (showUpToDateMessage) {
+                    AlertDialog.Builder(this)
+                        .setTitle("अपडेट")
+                        .setMessage("आपका ऐप अभी नवीनतम वर्जन पर है, या अपडेट की जानकारी उपलब्ध नहीं है।")
+                        .setPositiveButton("ठीक है", null)
                         .show()
                 }
             }
@@ -88,10 +106,5 @@ class MainActivity : BaseActivity() {
         val previewIntent = Intent(this, PrintPreviewActivity::class.java)
         previewIntent.putExtra("FILE_URI", uri.toString())
         startActivity(previewIntent)
-    }
-
-    override fun onDestroy() {
-        unregisterReceiver(downloadReceiver)
-        super.onDestroy()
     }
 }

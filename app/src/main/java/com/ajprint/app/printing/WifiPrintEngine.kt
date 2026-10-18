@@ -6,79 +6,149 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.util.Log
 import com.ajprint.app.utils.EscPosHelper
+import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
+import java.net.HttpURLConnection
 import java.net.Socket
+import java.net.URL
 
 data class DiscoveredPrinter(val name: String, val host: String, val port: Int)
 
 class WifiPrintEngine(private val context: Context) {
-
     companion object {
         private const val TAG = "AJ_WIFI"
-        private const val RAW_PORT = 9100 // JetDirect/AppSocket — ज़्यादातर लेज़र/इंकजेट प्रिंटर सपोर्ट करते हैं
+        private const val RAW_PORT = 9100
+        private const val IPP_PORT = 631
     }
 
     private val nsdManager by lazy { context.getSystemService(Context.NSD_SERVICE) as NsdManager }
-    private var discoveryListener: NsdManager.DiscoveryListener? = null
+    private val discoveryListeners = mutableListOf<NsdManager.DiscoveryListener>()
+    private val discoveredKeys = mutableSetOf<String>()
+
+    /** Discover printers advertising either raw PDL (JetDirect) or IPP over mDNS. */
+    @Synchronized
+    fun discoverPrinters(onFound: (DiscoveredPrinter) -> Unit, onError: (String) -> Unit) {
+        stopDiscovery()
+        discoveredKeys.clear()
+        listOf("_pdl-datastream._tcp.", "_ipp._tcp.").forEach { serviceType ->
+            val listener = object : NsdManager.DiscoveryListener {
+                override fun onDiscoveryStarted(regType: String) {}
+                override fun onServiceFound(service: NsdServiceInfo) {
+                    nsdManager.resolveService(service, object : NsdManager.ResolveListener {
+                        override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) {
+                            Log.w(TAG, "Resolve failed for ${info.serviceName}: $errorCode")
+                        }
+
+                        override fun onServiceResolved(info: NsdServiceInfo) {
+                            val host = info.host?.hostAddress ?: return
+                            val port = info.port.takeIf { it in 1..65535 } ?: return
+                            val key = "$host:$port"
+                            synchronized(this@WifiPrintEngine) {
+                                if (!discoveredKeys.add(key)) return
+                            }
+                            onFound(DiscoveredPrinter(info.serviceName, host, port))
+                        }
+                    })
+                }
+                override fun onServiceLost(service: NsdServiceInfo) {}
+                override fun onDiscoveryStopped(regType: String) {}
+                override fun onStartDiscoveryFailed(regType: String, errorCode: Int) {
+                    onError("Discovery failed for $regType: $errorCode")
+                    try { nsdManager.stopServiceDiscovery(this) } catch (_: Exception) {}
+                }
+                override fun onStopDiscoveryFailed(regType: String, errorCode: Int) {
+                    try { nsdManager.stopServiceDiscovery(this) } catch (_: Exception) {}
+                }
+            }
+            discoveryListeners.add(listener)
+            try {
+                nsdManager.discoverServices(serviceType, NsdManager.PROTOCOL_DNS_SD, listener)
+            } catch (e: Exception) {
+                Log.e(TAG, "Could not start $serviceType discovery", e)
+                onError(e.message ?: "Discovery failed")
+            }
+        }
+    }
+
+    @Synchronized
+    fun stopDiscovery() {
+        discoveryListeners.toList().forEach {
+            try { nsdManager.stopServiceDiscovery(it) } catch (_: Exception) {}
+        }
+        discoveryListeners.clear()
+    }
 
     /**
-     * नेटवर्क पर _pdl-datastream._tcp (raw port 9100) और _ipp._tcp सर्विस अनाउंस करने वाले
-     * प्रिंटर ढूंढना — यही वो mDNS/Bonjour डिस्कवरी है जो NokoPrint जैसे ऐप "ऑटो-डिटेक्ट" के लिए करते हैं।
+     * RAW 9100 receives PCL directly. IPP services receive a proper IPP Print-Job
+     * operation carrying PCL document bytes; the printer must advertise PCL support.
      */
-    fun discoverPrinters(onFound: (DiscoveredPrinter) -> Unit, onError: (String) -> Unit) {
-        val serviceType = "_pdl-datastream._tcp."
-
-        val listener = object : NsdManager.DiscoveryListener {
-            override fun onDiscoveryStarted(regType: String) {}
-
-            override fun onServiceFound(service: NsdServiceInfo) {
-                nsdManager.resolveService(service, object : NsdManager.ResolveListener {
-                    override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) {
-                        Log.e(TAG, "Resolve failed: $errorCode")
-                    }
-
-                    override fun onServiceResolved(info: NsdServiceInfo) {
-                        onFound(DiscoveredPrinter(info.serviceName, info.host.hostAddress ?: "", info.port))
-                    }
-                })
-            }
-
-            override fun onServiceLost(service: NsdServiceInfo) {}
-            override fun onDiscoveryStopped(regType: String) {}
-            override fun onStartDiscoveryFailed(regType: String, errorCode: Int) {
-                onError("Discovery start failed: $errorCode")
-            }
-            override fun onStopDiscoveryFailed(regType: String, errorCode: Int) {}
-        }
-
-        discoveryListener = listener
-        nsdManager.discoverServices(serviceType, NsdManager.PROTOCOL_DNS_SD, listener)
-    }
-
-    fun stopDiscovery() {
-        discoveryListener?.let {
-            try { nsdManager.stopServiceDiscovery(it) } catch (e: Exception) { /* पहले से रुकी हो सकती है */ }
-        }
-        discoveryListener = null
-    }
-
-    /** raw socket (port 9100) पर सीधे raster डेटा भेजना — कोई driver install करने की ज़रूरत नहीं */
     fun printBitmaps(bitmaps: List<Bitmap>, ipAddress: String, port: Int = RAW_PORT, onDone: (Boolean, String?) -> Unit) {
         Thread {
             try {
-                Socket(ipAddress, port).use { socket ->
-                    socket.getOutputStream().use { out ->
-                        for (bitmap in bitmaps) {
-                            val data = EscPosHelper.bitmapToPclRaster(bitmap)
-                            out.write(data)
-                        }
-                        out.flush()
+                val document = ByteArrayOutputStream()
+                bitmaps.forEach { document.write(EscPosHelper.bitmapToPclRaster(it)) }
+                val bytes = document.toByteArray()
+                if (port == IPP_PORT) {
+                    submitIppPcl(ipAddress, port, bytes)
+                } else {
+                    Socket(ipAddress, port).use { socket ->
+                        socket.soTimeout = 15000
+                        socket.getOutputStream().use { out -> out.write(bytes); out.flush() }
                     }
                 }
                 onDone(true, null)
             } catch (e: Exception) {
-                Log.e(TAG, "Print failed: ${e.message}")
+                Log.e(TAG, "Print failed: ${e.message}", e)
                 onDone(false, e.message)
             }
         }.start()
+    }
+
+    private fun submitIppPcl(host: String, port: Int, document: ByteArray) {
+        val ipp = buildPrintJobRequest(host, port, document)
+        val connection = URL("http://$host:$port/ipp/print").openConnection() as HttpURLConnection
+        try {
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 10000
+            connection.readTimeout = 20000
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "application/ipp")
+            connection.setRequestProperty("Accept", "application/ipp")
+            connection.setFixedLengthStreamingMode(ipp.size)
+            connection.outputStream.use { it.write(ipp) }
+            val status = connection.responseCode
+            val response = (if (status in 200..299) connection.inputStream else connection.errorStream)
+                ?.use { it.readBytes() } ?: byteArrayOf()
+            if (status !in 200..299 || response.size < 8) {
+                throw IllegalStateException("IPP Print-Job failed (HTTP $status)")
+            }
+            val ippStatus = ((response[2].toInt() and 0xff) shl 8) or (response[3].toInt() and 0xff)
+            if (ippStatus >= 0x0400) throw IllegalStateException("IPP printer rejected the job (status 0x${ippStatus.toString(16)})")
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun buildPrintJobRequest(host: String, port: Int, document: ByteArray): ByteArray {
+        val attrs = ByteArrayOutputStream()
+        val data = DataOutputStream(attrs)
+        fun short(value: Int) { data.writeShort(value) }
+        fun attr(tag: Int, name: String, value: String) {
+            val n = name.toByteArray(Charsets.UTF_8)
+            val v = value.toByteArray(Charsets.UTF_8)
+            data.writeByte(tag); short(n.size); data.write(n); short(v.size); data.write(v)
+        }
+        data.writeByte(1); data.writeByte(1) // IPP/1.1
+        short(0x0002) // Print-Job
+        data.writeInt(1)
+        data.writeByte(0x01) // operation attributes
+        attr(0x47, "attributes-charset", "utf-8")
+        attr(0x48, "attributes-natural-language", "en")
+        attr(0x45, "printer-uri", "ipp://$host:$port/ipp/print")
+        attr(0x42, "requesting-user-name", "AJPrint")
+        attr(0x49, "document-format", "application/vnd.hp-PCL")
+        data.writeByte(0x03) // end attributes
+        data.write(document)
+        return attrs.toByteArray()
     }
 }

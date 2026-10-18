@@ -8,7 +8,6 @@ import android.widget.Button
 import android.widget.ListView
 import android.widget.ProgressBar
 import android.widget.TextView
-import androidx.appcompat.app.AppCompatActivity
 import com.ajprint.app.printing.DiscoveredPrinter
 import com.ajprint.app.printing.UsbOtgPrintEngine
 import com.ajprint.app.printing.WifiPrintEngine
@@ -16,11 +15,10 @@ import com.ajprint.app.printing.WifiPrintEngine
 sealed class PrinterOption(val displayName: String) {
     object Usb : PrinterOption("🔌 USB प्रिंटर (कनेक्टेड)")
     data class Wifi(val printer: DiscoveredPrinter) :
-        PrinterOption("📶 ${printer.name}  (${printer.host})")
+        PrinterOption("📶 ${printer.name}  (${printer.host}:${printer.port})")
 }
 
-class PrinterSelectActivity : BaseActivity() {                                                            
-
+class PrinterSelectActivity : BaseActivity() {
     private val options = mutableListOf<PrinterOption>()
     private lateinit var adapter: ArrayAdapter<String>
     private lateinit var wifiEngine: WifiPrintEngine
@@ -28,17 +26,13 @@ class PrinterSelectActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_printer_select)
-
         wifiEngine = WifiPrintEngine(this)
         adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, mutableListOf())
         findViewById<ListView>(R.id.printerListView).adapter = adapter
-
         findViewById<ListView>(R.id.printerListView).setOnItemClickListener { _, _, position, _ ->
             returnSelection(options[position])
         }
-
         findViewById<Button>(R.id.btnRescan).setOnClickListener { startScan() }
-
         startScan()
     }
 
@@ -47,20 +41,14 @@ class PrinterSelectActivity : BaseActivity() {
         adapter.clear()
         findViewById<ProgressBar>(R.id.scanProgress).visibility = View.VISIBLE
         findViewById<TextView>(R.id.tvStatus).text = "प्रिंटर खोजे जा रहे हैं..."
+        if (UsbOtgPrintEngine(this).findPrinterDevice() != null) addOption(PrinterOption.Usb)
 
-        // पहले USB चेक करो — तुरंत मिल जाता है
-        val usbDevice = UsbOtgPrintEngine(this).findPrinterDevice()
-        if (usbDevice != null) {
-            addOption(PrinterOption.Usb)
-        }
-
-        // फिर WiFi डिस्कवरी शुरू करो
         wifiEngine.discoverPrinters(
             onFound = { printer -> runOnUiThread { addOption(PrinterOption.Wifi(printer)) } },
-            onError = { err -> runOnUiThread { findViewById<TextView>(R.id.tvStatus).text = "स्कैन एरर: $err" } }
+            onError = { err -> runOnUiThread {
+                findViewById<TextView>(R.id.tvStatus).text = "स्कैन एरर: $err"
+            } }
         )
-
-        // 6 सेकंड बाद स्कैन बंद — WiFi डिस्कवरी को इतना समय काफी होता है
         findViewById<ListView>(R.id.printerListView).postDelayed({
             wifiEngine.stopDiscovery()
             findViewById<ProgressBar>(R.id.scanProgress).visibility = View.GONE
@@ -75,7 +63,7 @@ class PrinterSelectActivity : BaseActivity() {
         adapter.add(option.displayName)
     }
 
-   private fun returnSelection(option: PrinterOption) {
+    private fun returnSelection(option: PrinterOption) {
         val resultIntent = Intent()
         when (option) {
             is PrinterOption.Usb -> resultIntent.putExtra("PRINTER_TYPE", "USB")
@@ -84,14 +72,6 @@ class PrinterSelectActivity : BaseActivity() {
                 resultIntent.putExtra("PRINTER_IP", option.printer.host)
                 resultIntent.putExtra("PRINTER_PORT", option.printer.port)
                 resultIntent.putExtra("PRINTER_NAME", option.printer.name)
-
-                // टेम्परेरी टेस्ट — प्रिंटर IPP समझता है या नहीं, टोस्ट में दिखाएगा
-                com.ajprint.app.utils.IppClient.testConnection(option.printer.host) { success, info ->
-                    runOnUiThread {
-                        val msg = if (success) "IPP कनेक्शन ✅ $info" else "IPP फेल ❌ $info"
-                        android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show()
-                    }
-                }
             }
         }
         setResult(RESULT_OK, resultIntent)
@@ -99,7 +79,7 @@ class PrinterSelectActivity : BaseActivity() {
     }
 
     override fun onDestroy() {
-        wifiEngine.stopDiscovery()
+        if (::wifiEngine.isInitialized) wifiEngine.stopDiscovery()
         super.onDestroy()
     }
 }

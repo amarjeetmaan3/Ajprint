@@ -3,6 +3,14 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val ciVersionCode = providers.gradleProperty("VERSION_CODE").orElse("1").get().toInt()
+val releaseStorePassword = providers.gradleProperty("AJPRINT_STORE_PASSWORD")
+    .orElse(providers.environmentVariable("AJPRINT_STORE_PASSWORD")).orNull
+val releaseKeyPassword = providers.gradleProperty("AJPRINT_KEY_PASSWORD")
+    .orElse(providers.environmentVariable("AJPRINT_KEY_PASSWORD")).orNull
+val releaseStoreFile = providers.gradleProperty("AJPRINT_KEYSTORE_PATH")
+    .orElse(providers.environmentVariable("AJPRINT_KEYSTORE_PATH")).orElse("app/ajprint.jks").get()
+
 android {
     namespace = "com.ajprint.app"
     compileSdk = 34
@@ -11,23 +19,24 @@ android {
         applicationId = "com.ajprint.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = ciVersionCode
+        versionName = "1.0.$ciVersionCode"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
         create("release") {
-            storeFile = file("ajprint.jks")
-            storePassword = "AjPrint@2026Secure"
-            keyAlias = "ajprint"
-            keyPassword = "AjPrint@2026Secure"
+            storeFile = rootProject.file(releaseStoreFile)
+            if (!releaseStorePassword.isNullOrBlank()) storePassword = releaseStorePassword
+            keyAlias = providers.gradleProperty("AJPRINT_KEY_ALIAS")
+                .orElse(providers.environmentVariable("AJPRINT_KEY_ALIAS")).orElse("ajprint").get()
+            if (!releaseKeyPassword.isNullOrBlank()) keyPassword = releaseKeyPassword
         }
     }
 
     buildTypes {
         debug {
-            signingConfig = signingConfigs.getByName("release")
+            // Debug builds use the standard debug key; never ship the release key in CI debug APKs.
         }
         release {
             isMinifyEnabled = true
