@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -29,7 +29,7 @@ jobs:
           gradle wrapper
           chmod +x gradlew
 
-      - name: Build debug smoke-test APK
+      - name: Build debug test APK
         run: ./gradlew --no-daemon clean assembleDebug -PVERSION_CODE=${{ github.run_number }}
 
       - name: Verify debug APK archive
@@ -39,16 +39,33 @@ jobs:
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           unzip -t "$APK" >/dev/null
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
           echo "Debug APK size: $(stat -c%s "$APK") bytes"
-          echo "PASS: debug APK exists and archive integrity is valid."
+          echo "PASS: debug APK archive and signature verified."
 
-      - name: Upload debug test APK
+      - name: Upload debug test APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: AJPrint-Android-Debug-Test-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish versioned test APK to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: test-v1.0.${{ github.run_number }}
+          name: AJPrint Test v1.0.${{ github.run_number }}
+          prerelease: true
+          make_latest: false
+          body: |
+            Automated test build from commit ${{ github.sha }}.
+            Version code: ${{ github.run_number }}.
+            This is a DEBUG-signed test APK, not a stable release-signing build.
+            Android may reject an in-place update if the installed app was signed with a different certificate.
+          files: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Restore stable release keystore
         if: ${{ vars.AJPRINT_RELEASE_SIGNING_ENABLED == 'true' }}
@@ -71,6 +88,7 @@ jobs:
           AJPRINT_KEY_PASSWORD: ${{ secrets.AJPRINT_KEY_PASSWORD }}
           AJPRINT_KEY_ALIAS: ${{ secrets.AJPRINT_KEY_ALIAS }}
         run: |
+          set -euo pipefail
           test -n "$AJPRINT_STORE_PASSWORD"
           test -n "$AJPRINT_KEY_PASSWORD"
           test -n "$AJPRINT_KEY_ALIAS"
@@ -89,7 +107,7 @@ jobs:
           "$APKSIGNER" verify --verbose --print-certs "$APK"
           echo "PASS: signed release APK signature verified."
 
-      - name: Upload signed release APK
+      - name: Upload signed release APK artifact
         if: ${{ vars.AJPRINT_RELEASE_SIGNING_ENABLED == 'true' }}
         uses: actions/upload-artifact@v4
         with:
