@@ -30,13 +30,29 @@ jobs:
           gradle wrapper
           chmod +x gradlew
 
-      - name: Build APK for testing (no repository secrets)
+      - name: Build universal debug APK
         run: ./gradlew --no-daemon clean assembleDebug -PVERSION_CODE=${{ github.run_number }}
 
-      - name: Verify APK output
+      - name: Verify APK and 32-bit / 64-bit native ABI support
+        shell: bash
         run: |
-          test -s app/build/outputs/apk/debug/app-debug.apk
-          echo "APK built. Android's universal APK can run on supported 32-bit and 64-bit devices when the app/dependencies support those ABIs."
+          set -euo pipefail
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          echo "APK size: $(stat -c%s "$APK") bytes"
+          echo "Checking native libraries included in APK..."
+          LIBS="$(unzip -Z1 "$APK" | grep -E '^lib/[^/]+/[^/]+\.so$' || true)"
+          if [ -z "$LIBS" ]; then
+            echo "PASS: APK contains no bundled native .so libraries; app code is architecture-neutral at APK level."
+            echo "AAB/device test is still needed to confirm actual installation on 32-bit hardware."
+          else
+            echo "$LIBS"
+            echo "$LIBS" | grep -q '^lib/armeabi-v7a/' || { echo "FAIL: missing 32-bit armeabi-v7a native libraries"; exit 1; }
+            echo "$LIBS" | grep -q '^lib/arm64-v8a/' || { echo "FAIL: missing 64-bit arm64-v8a native libraries"; exit 1; }
+            echo "PASS: both ARM 32-bit and ARM 64-bit native library folders are present."
+          fi
+          unzip -t "$APK" >/dev/null
+          echo "PASS: APK archive integrity check."
 
       - name: Upload test APK
         uses: actions/upload-artifact@v4
