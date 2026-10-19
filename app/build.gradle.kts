@@ -25,6 +25,12 @@ android {
     }
 
     signingConfigs {
+        create("sharedDebug") {
+            storeFile = rootProject.file("app/debug-shared.jks")
+            storePassword = "android"
+            keyAlias = "ajprintdebug"
+            keyPassword = "android"
+        }
         create("release") {
             storeFile = rootProject.file(releaseStoreFile)
             if (!releaseStorePassword.isNullOrBlank()) storePassword = releaseStorePassword
@@ -36,7 +42,7 @@ android {
 
     buildTypes {
         debug {
-            // Debug builds use the standard debug key; never ship the release key in CI debug APKs.
+            signingConfig = signingConfigs.getByName("sharedDebug")
         }
         release {
             isMinifyEnabled = true
