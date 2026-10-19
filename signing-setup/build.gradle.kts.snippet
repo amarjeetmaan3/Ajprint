@@ -1,0 +1,19 @@
+// Reference snippet for app/build.gradle.kts.
+// The repository's existing app/build.gradle.kts already has equivalent
+// release signing properties named AJPRINT_*; do not paste this blindly.
+
+val signingStorePassword = providers.gradleProperty("AJPRINT_STORE_PASSWORD")
+    .orElse(providers.environmentVariable("AJPRINT_STORE_PASSWORD")).orNull
+val signingKeyPassword = providers.gradleProperty("AJPRINT_KEY_PASSWORD")
+    .orElse(providers.environmentVariable("AJPRINT_KEY_PASSWORD")).orNull
+val signingKeyStorePath = providers.gradleProperty("AJPRINT_KEYSTORE_PATH")
+    .orElse(providers.environmentVariable("AJPRINT_KEYSTORE_PATH"))
+    .orElse("app/ajprint.jks").get()
+
+// In android.signingConfigs.create("release"):
+// storeFile = rootProject.file(signingKeyStorePath)
+// if (!signingStorePassword.isNullOrBlank()) storePassword = signingStorePassword
+// keyAlias = providers.gradleProperty("AJPRINT_KEY_ALIAS")
+//     .orElse(providers.environmentVariable("AJPRINT_KEY_ALIAS"))
+//     .orElse("ajprint").get()
+// if (!signingKeyPassword.isNullOrBlank()) keyPassword = signingKeyPassword
