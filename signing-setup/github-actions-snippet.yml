@@ -1,0 +1,4 @@
+# Reference only: the active workflow is .github/workflows/build.yml.
+# Configure AJPRINT_KEYSTORE_BASE64, AJPRINT_STORE_PASSWORD,
+# AJPRINT_KEY_PASSWORD, AJPRINT_KEY_ALIAS as Actions secrets and
+# AJPRINT_RELEASE_SIGNING_ENABLED=true as a repository variable.

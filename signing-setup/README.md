@@ -1,15 +1,17 @@
-# AJPrint signing setup
+# AJPrint stable signing setup
 
-This folder contains signing configuration examples only. Do not commit the real keystore, Base64 keystore, or passwords to Git.
+This directory documents the stable release-signing flow. The private keystore and passwords must stay out of Git.
 
-## Required GitHub Actions secrets
-Add these in **Settings → Secrets and variables → Actions → New repository secret**:
+## Configure once in GitHub
+1. In repository Settings → Secrets and variables → Actions, add these repository secrets:
+   - `AJPRINT_KEYSTORE_BASE64`: base64-encoded bytes of the trusted release keystore
+   - `AJPRINT_STORE_PASSWORD`: keystore password
+   - `AJPRINT_KEY_PASSWORD`: key password
+   - `AJPRINT_KEY_ALIAS`: key alias (for the provided key, `ajprint`)
+2. Add repository variable `AJPRINT_RELEASE_SIGNING_ENABLED` with value `true` only after the secrets are present.
+3. The workflow decodes the key into `app/ajprint.jks`, builds `assembleRelease`, checks APK archive integrity and prints the signing certificate SHA-256 fingerprint. It never prints passwords or the key.
 
-- `AJPRINT_KEYSTORE_BASE64`: Base64 contents of the release keystore file
-- `AJPRINT_STORE_PASSWORD`: keystore password
-- `AJPRINT_KEY_PASSWORD`: private-key password
-- `AJPRINT_KEY_ALIAS`: `ajprint`
+## Important
+The supplied key's fingerprint is `6D:40:31:47:A0:E8:7B:F9:94:66:C6:CC:C9:EA:E2:B7:8F:05:E6:56:CD:D1:0B:8A:E1:F2:37:0E:23:C1:E3:68`. This does NOT prove it matches the certificate on the already-installed app. Compare fingerprints before expecting an in-place update. Do not use a newly generated key as a replacement for a known existing app-signing key.
 
-The workflow should decode `AJPRINT_KEYSTORE_BASE64` into `app/ajprint.jks` and set `AJPRINT_KEYSTORE_PATH=app/ajprint.jks`. The current Gradle file already reads `AJPRINT_STORE_PASSWORD`, `AJPRINT_KEY_PASSWORD`, `AJPRINT_KEY_ALIAS`, and `AJPRINT_KEYSTORE_PATH`.
-
-Never print secrets in workflow logs. Keep the same keystore for every APK intended to update an existing installation. Do not rotate or replace the key without a migration plan.
+If the enable variable is not `true`, CI continues to build and validate a debug APK only. The stable release signing step is deliberately opt-in until repository secrets are configured.

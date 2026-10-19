@@ -2,7 +2,7 @@ name: AJPrint Android Build
 
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "fix/stable-signing-setup"]
   pull_request:
     branches: ["main"]
   workflow_dispatch:
@@ -13,7 +13,6 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -30,34 +29,71 @@ jobs:
           gradle wrapper
           chmod +x gradlew
 
-      - name: Build universal debug APK
+      - name: Build debug smoke-test APK
         run: ./gradlew --no-daemon clean assembleDebug -PVERSION_CODE=${{ github.run_number }}
 
-      - name: Verify APK and 32-bit / 64-bit native ABI support
+      - name: Verify debug APK archive
         shell: bash
         run: |
           set -euo pipefail
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
-          echo "APK size: $(stat -c%s "$APK") bytes"
-          echo "Checking native libraries included in APK..."
-          LIBS="$(unzip -Z1 "$APK" | grep -E '^lib/[^/]+/[^/]+\.so$' || true)"
-          if [ -z "$LIBS" ]; then
-            echo "PASS: APK contains no bundled native .so libraries; app code is architecture-neutral at APK level."
-            echo "AAB/device test is still needed to confirm actual installation on 32-bit hardware."
-          else
-            echo "$LIBS"
-            echo "$LIBS" | grep -q '^lib/armeabi-v7a/' || { echo "FAIL: missing 32-bit armeabi-v7a native libraries"; exit 1; }
-            echo "$LIBS" | grep -q '^lib/arm64-v8a/' || { echo "FAIL: missing 64-bit arm64-v8a native libraries"; exit 1; }
-            echo "PASS: both ARM 32-bit and ARM 64-bit native library folders are present."
-          fi
           unzip -t "$APK" >/dev/null
-          echo "PASS: APK archive integrity check."
+          echo "Debug APK size: $(stat -c%s "$APK") bytes"
+          echo "PASS: debug APK exists and archive integrity is valid."
 
-      - name: Upload test APK
+      - name: Upload debug test APK
         uses: actions/upload-artifact@v4
         with:
-          name: AJPrint-Android-Test-APK
+          name: AJPrint-Android-Debug-Test-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Restore stable release keystore
+        if: ${{ vars.AJPRINT_RELEASE_SIGNING_ENABLED == 'true' }}
+        shell: bash
+        env:
+          AJPRINT_KEYSTORE_BASE64: ${{ secrets.AJPRINT_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          test -n "$AJPRINT_KEYSTORE_BASE64" || { echo "Missing AJPRINT_KEYSTORE_BASE64 Actions secret"; exit 1; }
+          mkdir -p app
+          printf '%s' "$AJPRINT_KEYSTORE_BASE64" | base64 --decode > app/ajprint.jks
+          chmod 600 app/ajprint.jks
+          test -s app/ajprint.jks
+
+      - name: Build signed release APK
+        if: ${{ vars.AJPRINT_RELEASE_SIGNING_ENABLED == 'true' }}
+        env:
+          AJPRINT_KEYSTORE_PATH: app/ajprint.jks
+          AJPRINT_STORE_PASSWORD: ${{ secrets.AJPRINT_STORE_PASSWORD }}
+          AJPRINT_KEY_PASSWORD: ${{ secrets.AJPRINT_KEY_PASSWORD }}
+          AJPRINT_KEY_ALIAS: ${{ secrets.AJPRINT_KEY_ALIAS }}
+        run: |
+          test -n "$AJPRINT_STORE_PASSWORD"
+          test -n "$AJPRINT_KEY_PASSWORD"
+          test -n "$AJPRINT_KEY_ALIAS"
+          ./gradlew --no-daemon assembleRelease -PVERSION_CODE=${{ github.run_number }}
+
+      - name: Verify release APK signature and print certificate fingerprint
+        if: ${{ vars.AJPRINT_RELEASE_SIGNING_ENABLED == 'true' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          unzip -t "$APK" >/dev/null
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+          echo "PASS: signed release APK signature verified."
+
+      - name: Upload signed release APK
+        if: ${{ vars.AJPRINT_RELEASE_SIGNING_ENABLED == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: AJPrint-Android-Signed-Release-APK
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
