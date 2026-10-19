@@ -1,4 +1,4 @@
-name: AJPrint Release Build
+name: AJPrint Android Build
 
 on:
   push:
@@ -8,16 +8,11 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
-    env:
-      AJPRINT_STORE_PASSWORD: ${{ secrets.AJPRINT_STORE_PASSWORD }}
-      AJPRINT_KEY_PASSWORD: ${{ secrets.AJPRINT_KEY_PASSWORD }}
-      AJPRINT_KEY_ALIAS: ${{ secrets.AJPRINT_KEY_ALIAS || 'ajprint' }}
-      AJPRINT_KEYSTORE_PATH: app/ajprint-ci.jks
 
     steps:
       - name: Checkout repository
@@ -30,55 +25,23 @@ jobs:
           java-version: "17"
           cache: gradle
 
-      - name: Validate signing secrets
-        env:
-          AJPRINT_KEYSTORE_BASE64: ${{ secrets.AJPRINT_KEYSTORE_BASE64 }}
-        run: |
-          if [ -z "$AJPRINT_STORE_PASSWORD" ] || [ -z "$AJPRINT_KEY_PASSWORD" ] || [ -z "$AJPRINT_KEYSTORE_BASE64" ]; then
-            echo "::error::Configure AJPRINT_KEYSTORE_BASE64, AJPRINT_STORE_PASSWORD and AJPRINT_KEY_PASSWORD in Repository Secrets before building a Release APK."
-            exit 1
-          fi
-
-      - name: Restore permanent signing key
-        env:
-          AJPRINT_KEYSTORE_BASE64: ${{ secrets.AJPRINT_KEYSTORE_BASE64 }}
-        run: |
-          printf '%s' "$AJPRINT_KEYSTORE_BASE64" | base64 --decode > "$AJPRINT_KEYSTORE_PATH"
-          test -s "$AJPRINT_KEYSTORE_PATH"
-          chmod 600 "$AJPRINT_KEYSTORE_PATH"
-
-      - name: Prepare Gradle
+      - name: Prepare Gradle wrapper
         run: |
           gradle wrapper
           chmod +x gradlew
 
-      - name: Verify signing key
+      - name: Build APK for testing (no repository secrets)
+        run: ./gradlew --no-daemon clean assembleDebug -PVERSION_CODE=${{ github.run_number }}
+
+      - name: Verify APK output
         run: |
-          keytool -list -keystore "$AJPRINT_KEYSTORE_PATH" -storepass "$AJPRINT_STORE_PASSWORD" -alias "$AJPRINT_KEY_ALIAS" >/dev/null
-          echo "Signing keystore and alias verified."
+          test -s app/build/outputs/apk/debug/app-debug.apk
+          echo "APK built. Android's universal APK can run on supported 32-bit and 64-bit devices when the app/dependencies support those ABIs."
 
-      - name: Build signed Release APK
-        run: ./gradlew --no-daemon clean assembleRelease -PVERSION_CODE=${{ github.run_number }}
-
-      - name: Upload Release APK
+      - name: Upload test APK
         uses: actions/upload-artifact@v4
         with:
-          name: AJPrint-App-Release
-          path: app/build/outputs/apk/release/app-release.apk
+          name: AJPrint-Android-Test-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-          retention-days: 30
-
-      - name: Publish GitHub Release
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: AJPrint v1.0.${{ github.run_number }}
-          files: app/build/outputs/apk/release/app-release.apk
-          fail_on_unmatched_files: true
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Remove temporary signing key
-        if: always()
-        run: rm -f app/ajprint-ci.jks
+          retention-days: 14
