@@ -12,7 +12,9 @@ import java.net.URL
 
 object UpdateChecker {
     private const val TAG = "AJ_UPDATE"
-    private const val REPO = "amarjeetmaan3/Ajprint"
+    // This manifest belongs in a separate PUBLIC repository. Keep the app source repository private.
+    private const val UPDATE_MANIFEST =
+        "https://raw.githubusercontent.com/amarjeetmaan3/Ajprint-updates/main/latest.json"
     const val PREFS = "ajprint_update"
     const val KEY_DOWNLOAD_ID = "download_id"
 
@@ -27,41 +29,33 @@ object UpdateChecker {
         Thread {
             var connection: HttpURLConnection? = null
             try {
-                connection = URL("https://api.github.com/repos/$REPO/releases/latest").openConnection() as HttpURLConnection
-                connection.setRequestProperty("Accept", "application/vnd.github+json")
+                connection = URL(UPDATE_MANIFEST).openConnection() as HttpURLConnection
+                connection.setRequestProperty("Accept", "application/json")
+                connection.setRequestProperty("Cache-Control", "no-cache")
                 connection.connectTimeout = 10000
                 connection.readTimeout = 10000
+                connection.instanceFollowRedirects = true
                 val responseCode = connection.responseCode
                 if (responseCode !in 200..299) {
-                    throw IOException("HTTP $responseCode")
+                    throw IOException("Update manifest HTTP $responseCode. Check public updates repository setup.")
                 }
                 val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-                val tag = json.optString("tag_name", "")
-                val normalizedTag = tag.removePrefix("v")
-                val remoteVersionCode = normalizedTag.substringAfterLast('.').toIntOrNull()
-                    ?: normalizedTag.toIntOrNull()
-                    ?: 0
-                if (remoteVersionCode <= 0) throw IOException("Invalid release version")
-                val versionName = json.optString("name", tag)
-                var apkUrl: String? = null
-                val assets = json.optJSONArray("assets")
-                if (assets != null) {
-                    for (i in 0 until assets.length()) {
-                        val asset = assets.getJSONObject(i)
-                        if (asset.optString("name").endsWith(".apk", ignoreCase = true)) {
-                            apkUrl = asset.optString("browser_download_url").takeIf { it.startsWith("https://") }
-                            break
-                        }
-                    }
+                val remoteVersionCode = json.optInt("versionCode", 0)
+                val versionName = json.optString("versionName", "")
+                val apkUrl = json.optString("apkUrl", "")
+                if (remoteVersionCode <= 0 || versionName.isBlank()) {
+                    throw IOException("Update manifest has invalid versionCode/versionName")
+                }
+                if (!apkUrl.startsWith("https://")) {
+                    throw IOException("Update manifest apkUrl must be HTTPS")
                 }
                 if (remoteVersionCode > currentVersionCode) {
-                    if (apkUrl == null) throw IOException("Release has no APK asset")
                     onResult(UpdateCheckResult(info = UpdateInfo(remoteVersionCode, versionName, apkUrl)))
                 } else {
                     onResult(UpdateCheckResult(isLatest = true))
                 }
             } catch (e: Exception) {
-                Log.e(TAG, "Update check failed: ${e.message}")
+                Log.e(TAG, "Update check failed: ${e.message}", e)
                 onResult(UpdateCheckResult(errorMessage = e.message ?: "Network error"))
             } finally {
                 connection?.disconnect()
