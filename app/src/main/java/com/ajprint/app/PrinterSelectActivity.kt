@@ -1,6 +1,7 @@
 package com.ajprint.app
 
 import android.Manifest
+import android.app.AlertDialog
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.content.Intent
@@ -10,8 +11,11 @@ import android.os.Bundle
 import android.view.View
 import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.ProgressBar
+import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -19,6 +23,8 @@ import androidx.core.content.ContextCompat
 import com.ajprint.app.printing.DiscoveredPrinter
 import com.ajprint.app.printing.UsbOtgPrintEngine
 import com.ajprint.app.printing.WifiPrintEngine
+import com.ajprint.app.printing.PrinterTransport
+import com.ajprint.app.utils.IppClient
 
 sealed class PrinterOption(val displayName: String) {
     object Usb : PrinterOption("🔌 USB प्रिंटर (कनेक्टेड)")
@@ -50,6 +56,7 @@ class PrinterSelectActivity : BaseActivity() {
             returnSelection(options[position])
         }
         findViewById<Button>(R.id.btnRescan).setOnClickListener { startScan() }
+        findViewById<Button>(R.id.btnAddNetworkPrinter).setOnClickListener { showAddNetworkPrinterDialog() }
         startScan()
     }
 
@@ -98,7 +105,9 @@ class PrinterSelectActivity : BaseActivity() {
         val existingIndex = options.indexOfFirst {
             when {
                 it is PrinterOption.Wifi && option is PrinterOption.Wifi ->
-                    it.printer.host == option.printer.host && it.printer.port == option.printer.port
+                    it.printer.host == option.printer.host &&
+                        it.printer.port == option.printer.port &&
+                        it.printer.transport == option.printer.transport
                 it is PrinterOption.Bluetooth && option is PrinterOption.Bluetooth ->
                     it.device.address == option.device.address
                 else -> it.displayName == option.displayName
@@ -112,6 +121,83 @@ class PrinterSelectActivity : BaseActivity() {
         }
         options.add(option)
         adapter.add(option.displayName)
+    }
+
+    private fun showAddNetworkPrinterDialog() {
+        val hostInput = EditText(this).apply {
+            hint = "Printer IP or hostname"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+            setSingleLine(true)
+        }
+        val protocolSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@PrinterSelectActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                listOf(
+                    "RAW / JetDirect (port 9100)",
+                    "IPP / AirPrint / Mopria (port 631)",
+                    "IPPS / Secure IPP (port 631)",
+                    "LPD / Network queue (port 515)"
+                )
+            )
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val padding = (20 * resources.displayMetrics.density).toInt()
+            setPadding(padding, padding / 2, padding, 0)
+            addView(hostInput)
+            addView(protocolSpinner)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Network printer जोड़ें")
+            .setView(content)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("जोड़ें", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val host = hostInput.text.toString().trim()
+                if (host.isBlank() || host.contains(" ")) {
+                    hostInput.error = "IP address या hostname दर्ज करें"
+                    return@setOnClickListener
+                }
+                val (transport, port, resource) = when (protocolSpinner.selectedItemPosition) {
+                    1 -> Triple(PrinterTransport.IPP, 631, "/ipp/print")
+                    2 -> Triple(PrinterTransport.IPPS, 631, "/ipp/print")
+                    3 -> Triple(PrinterTransport.LPD, 515, "lp")
+                    else -> Triple(PrinterTransport.RAW_PDL, 9100, "/ipp/print")
+                }
+                val fallback = DiscoveredPrinter(host, host, port, transport, resource = resource)
+                if (transport == PrinterTransport.IPP || transport == PrinterTransport.IPPS) {
+                    IppClient.queryPrinterAttributesAsync(
+                        host, port, resource, secure = transport == PrinterTransport.IPPS
+                    ) { result ->
+                        runOnUiThread {
+                            val printer = result.capabilities?.let { caps ->
+                                fallback.copy(
+                                    name = caps.printerName?.takeIf { it.isNotBlank() } ?: host,
+                                    capabilities = caps
+                                )
+                            } ?: fallback
+                            addOption(PrinterOption.Wifi(printer))
+                            if (result.capabilities == null) {
+                                Toast.makeText(
+                                    this,
+                                    "प्रिंटर जोड़ा गया; क्षमता नहीं पढ़ पाए: ${result.error ?: "Unknown error"}",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            } else {
+                                Toast.makeText(this, "प्रिंटर और क्षमताएँ पढ़ ली गईं", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                } else {
+                    addOption(PrinterOption.Wifi(fallback))
+                }
+                dialog.dismiss()
+            }
+        }
+        dialog.show()
     }
 
     private fun returnSelection(option: PrinterOption) {
