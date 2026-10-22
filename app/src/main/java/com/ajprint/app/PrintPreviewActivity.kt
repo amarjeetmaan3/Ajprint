@@ -53,7 +53,9 @@ class PrintPreviewActivity : BaseActivity() {
                     this,
                     data.getStringExtra("PRINTER_NAME") ?: "WiFi Printer",
                     data.getStringExtra("PRINTER_IP") ?: "",
-                    data.getIntExtra("PRINTER_PORT", 9100)
+                    data.getIntExtra("PRINTER_PORT", 9100),
+                    data.getStringExtra("PRINTER_TRANSPORT") ?: "AUTO",
+                    data.getStringExtra("PRINTER_RESOURCE") ?: "/ipp/print"
                 )
                 "BLUETOOTH" -> PrinterPrefs.saveBluetoothPrinter(
                     this,
@@ -407,7 +409,16 @@ class PrintPreviewActivity : BaseActivity() {
                     Toast.makeText(this, "WiFi प्रिंटर की जानकारी नहीं मिली", Toast.LENGTH_SHORT).show()
                     return
                 }
-                WifiPrintEngine(this).printBitmaps(bitmaps, ip, port) { success, error -> showResult(success, error) }
+                val transport = runCatching {
+                    PrinterTransport.valueOf(PrinterPrefs.getTransport(this))
+                }.getOrNull() ?: when (port) {
+                    631 -> PrinterTransport.IPP
+                    515 -> PrinterTransport.LPD
+                    else -> PrinterTransport.RAW_PDL
+                }
+                WifiPrintEngine(this).printBitmaps(
+                    bitmaps, ip, port, transport, PrinterPrefs.getResource(this)
+                ) { success, error -> showResult(success, error) }
             }
             "BLUETOOTH" -> {
                 val address = PrinterPrefs.getBluetoothAddress(this)
