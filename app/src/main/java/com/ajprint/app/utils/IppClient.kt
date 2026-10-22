@@ -1,93 +1,263 @@
 package com.ajprint.app.utils
 
-import android.util.Log
+import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
-import java.net.Socket
+import java.io.EOFException
+import java.net.HttpURLConnection
+import java.net.URL
 import java.nio.charset.Charset
 
-/** बेसिक IPP (Internet Printing Protocol) क्लाइंट — पहला कदम: सिर्फ कनेक्शन टेस्ट */
+/**
+ * Small IPP/1.1 client for querying advertised printer capabilities.
+ *
+ * This is deliberately a capability probe, not a universal printer driver.
+ * Call it off the main thread. Unsupported or non-IPP endpoints return a
+ * descriptive failure so callers can fall back to another transport.
+ */
 object IppClient {
-    private const val TAG = "AJ_IPP"
-
-    /** प्रिंटर से "Get-Printer-Attributes" पूछकर देखना कि वो IPP समझता है या नहीं */
-    fun testConnection(ip: String, port: Int = 631, onResult: (Boolean, String?) -> Unit) {
-        Thread {
-            try {
-                val request = buildGetPrinterAttributesRequest(ip)
-                Socket(ip, port).use { socket ->
-                    socket.soTimeout = 8000
-                    val out = DataOutputStream(socket.getOutputStream())
-
-                    // HTTP हेडर + IPP बॉडी
-                    val httpHeader = "POST / HTTP/1.1\r\n" +
-                            "Host: $ip:$port\r\n" +
-                            "Content-Type: application/ipp\r\n" +
-                            "Content-Length: ${request.size}\r\n" +
-                            "Connection: close\r\n\r\n"
-                    out.write(httpHeader.toByteArray(Charsets.US_ASCII))
-                    out.write(request)
-                    out.flush()
-
-                    val response = socket.getInputStream().readBytes()
-                    val responseText = String(response, Charset.forName("ISO-8859-1"))
-
-                    Log.d(TAG, "IPP response size: ${response.size}")
-
-                    if (responseText.contains("200 OK") || responseText.contains("application/ipp")) {
-                        // बहुत आसान तरीके से प्रिंटर का नाम निकालने की कोशिश (अगर मिल जाए)
-                        val printerName = extractPrinterName(response)
-                        onResult(true, printerName)
-                    } else {
-                        onResult(false, "Printer ने IPP response नहीं दिया")
-                    }
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "IPP test failed: ${e.message}")
-                onResult(false, e.message)
+    data class PrinterCapabilities(
+        val printerName: String? = null,
+        val makeAndModel: String? = null,
+        val documentFormats: Set<String> = emptySet(),
+        val mediaSizes: Set<String> = emptySet(),
+        val resolutions: Set<String> = emptySet(),
+        val colorSupported: Boolean = false,
+        val duplexSupported: Boolean = false,
+        val printerState: Int? = null,
+        val printerStateReasons: Set<String> = emptySet()
+    ) {
+        val supportsPcl: Boolean
+            get() = documentFormats.any {
+                it.contains("pcl", ignoreCase = true) ||
+                    it.contains("pclxl", ignoreCase = true)
             }
-        }.start()
+
+        val supportsPdf: Boolean
+            get() = documentFormats.any { it.equals("application/pdf", ignoreCase = true) }
+
+        val supportsPostScript: Boolean
+            get() = documentFormats.any {
+                it.contains("postscript", ignoreCase = true) ||
+                    it.equals("application/vnd.cups-postscript", ignoreCase = true)
+            }
+
+        fun summary(): String {
+            val features = mutableListOf<String>()
+            features += if (colorSupported) "Color" else "Monochrome/unknown"
+            if (duplexSupported) features += "Duplex"
+            if (supportsPdf) features += "PDF"
+            if (supportsPcl) features += "PCL"
+            if (supportsPostScript) features += "PostScript"
+            return features.joinToString(" · ")
+        }
     }
 
-    /** Get-Printer-Attributes की IPP बाइनरी रिक्वेस्ट बनाना (IPP v1.1) */
-    private fun buildGetPrinterAttributesRequest(ip: String): ByteArray {
-        val body = ArrayList<Byte>()
+    data class QueryResult(
+        val capabilities: PrinterCapabilities? = null,
+        val error: String? = null
+    )
 
-        fun writeShort(v: Int) { body.add((v shr 8).toByte()); body.add(v.toByte()) }
-        fun writeString(s: String) { s.toByteArray(Charsets.US_ASCII).forEach { body.add(it) } }
-        fun writeAttribute(tag: Int, name: String, value: String) {
-            body.add(tag.toByte())
-            writeShort(name.length); writeString(name)
-            writeShort(value.length); writeString(value)
+    private const val IPP_VERSION_MAJOR = 1
+    private const val IPP_VERSION_MINOR = 1
+    private const val OP_GET_PRINTER_ATTRIBUTES = 0x000B
+    private const val TAG_OPERATION_ATTRIBUTES = 0x01
+    private const val TAG_END_ATTRIBUTES = 0x03
+    private const val TAG_CHARSET = 0x47
+    private const val TAG_LANGUAGE = 0x48
+    private const val TAG_URI = 0x45
+    private const val TAG_KEYWORD = 0x44
+    private const val TAG_NAME = 0x42
+    private val TEXT_CHARSET: Charset = Charsets.UTF_8
+
+    /**
+     * Queries a printer using HTTP(S) + IPP. The resource should be obtained
+     * from the DNS-SD TXT record when available (for example, ipp/print).
+     */
+    fun queryPrinterAttributes(
+        host: String,
+        port: Int = 631,
+        resource: String = "/ipp/print",
+        secure: Boolean = false,
+        timeoutMs: Int = 7000
+    ): QueryResult {
+        if (host.isBlank() || port !in 1..65535) {
+            return QueryResult(error = "Invalid printer address")
+        }
+        val normalizedResource = "/" + resource.trimStart('/')
+        val scheme = if (secure) "https" else "http"
+        val printerUriScheme = if (secure) "ipps" else "ipp"
+        val request = buildGetPrinterAttributesRequest(
+            "$printerUriScheme://$host:$port$normalizedResource"
+        )
+        val connection = try {
+            URL("$scheme://$host:$port$normalizedResource").openConnection() as HttpURLConnection
+        } catch (e: Exception) {
+            return QueryResult(error = e.message ?: "Could not open IPP endpoint")
         }
 
-        // version 1.1
-        body.add(0x01); body.add(0x01)
-        // operation-id: Get-Printer-Attributes = 0x0B
-        writeShort(0x000B)
-        // request-id
-        writeShort(0x0001); writeShort(0x0000)
+        return try {
+            connection.requestMethod = "POST"
+            connection.connectTimeout = timeoutMs
+            connection.readTimeout = timeoutMs
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "application/ipp")
+            connection.setRequestProperty("Accept", "application/ipp")
+            connection.setFixedLengthStreamingMode(request.size)
+            connection.outputStream.use { it.write(request) }
 
-        // operation-attributes-tag
-        body.add(0x01)
-        writeAttribute(0x47, "attributes-charset", "utf-8")          // charset tag
-        writeAttribute(0x48, "attributes-natural-language", "en")    // naturalLanguage tag
-        writeAttribute(0x45, "printer-uri", "ipp://$ip/ipp/print")   // uri tag
-        writeAttribute(0x42, "requesting-user-name", "AJPrint")      // nameWithoutLanguage tag
-
-        // end-of-attributes-tag
-        body.add(0x03.toByte())
-
-        return body.toByteArray()
+            val status = connection.responseCode
+            val response = (if (status in 200..299) connection.inputStream else connection.errorStream)
+                ?.use { it.readBytes() } ?: byteArrayOf()
+            if (status !in 200..299) {
+                return QueryResult(error = "IPP endpoint returned HTTP $status")
+            }
+            val ippBody = stripHttpHeaderIfPresent(response)
+            val parsed = parseResponse(ippBody)
+            if (parsed.statusCode >= 0x0400) {
+                return QueryResult(error = "Printer rejected IPP query (status 0x${parsed.statusCode.toString(16)})")
+            }
+            QueryResult(capabilities = toCapabilities(parsed.attributes))
+        } catch (e: Exception) {
+            QueryResult(error = e.message ?: "IPP capability query failed")
+        } finally {
+            connection.disconnect()
+        }
     }
 
-    private fun extractPrinterName(response: ByteArray): String? {
-        val text = String(response, Charset.forName("ISO-8859-1"))
-        val marker = "printer-name"
-        val idx = text.indexOf(marker)
-        if (idx == -1) return null
-        // नाम वाली value आमतौर पर marker के कुछ बाइट्स बाद, readable ASCII के तौर पर मिलती है
-        val after = text.substring(idx + marker.length)
-        val cleaned = after.filter { it.code in 32..126 }.trim()
-        return cleaned.take(40).trim().ifBlank { null }
+    /** Async convenience wrapper for UI callers. */
+    fun queryPrinterAttributesAsync(
+        host: String,
+        port: Int = 631,
+        resource: String = "/ipp/print",
+        secure: Boolean = false,
+        onResult: (QueryResult) -> Unit
+    ) {
+        Thread {
+            onResult(queryPrinterAttributes(host, port, resource, secure))
+        }.apply { name = "AJ-IPP-CapabilityQuery"; isDaemon = true; start() }
+    }
+
+    private data class ParsedResponse(
+        val statusCode: Int,
+        val attributes: Map<String, List<String>>
+    )
+
+    private fun buildGetPrinterAttributesRequest(printerUri: String): ByteArray {
+        val bytes = ByteArrayOutputStream()
+        val out = DataOutputStream(bytes)
+        out.writeByte(IPP_VERSION_MAJOR)
+        out.writeByte(IPP_VERSION_MINOR)
+        out.writeShort(OP_GET_PRINTER_ATTRIBUTES)
+        out.writeInt(1)
+        out.writeByte(TAG_OPERATION_ATTRIBUTES)
+        writeAttribute(out, TAG_CHARSET, "attributes-charset", "utf-8")
+        writeAttribute(out, TAG_LANGUAGE, "attributes-natural-language", "en")
+        writeAttribute(out, TAG_URI, "printer-uri", printerUri)
+        writeAttribute(out, TAG_NAME, "requesting-user-name", "AJPrint")
+        listOf(
+            "printer-name",
+            "printer-make-and-model",
+            "document-format-supported",
+            "media-supported",
+            "media-col-database",
+            "printer-resolution-supported",
+            "color-supported",
+            "sides-supported",
+            "printer-state",
+            "printer-state-reasons"
+        ).forEach { writeAttribute(out, TAG_KEYWORD, "requested-attributes", it) }
+        out.writeByte(TAG_END_ATTRIBUTES)
+        out.flush()
+        return bytes.toByteArray()
+    }
+
+    private fun writeAttribute(out: DataOutputStream, tag: Int, name: String, value: String) {
+        val nameBytes = name.toByteArray(TEXT_CHARSET)
+        val valueBytes = value.toByteArray(TEXT_CHARSET)
+        out.writeByte(tag)
+        out.writeShort(nameBytes.size)
+        out.write(nameBytes)
+        out.writeShort(valueBytes.size)
+        out.write(valueBytes)
+    }
+
+    private fun stripHttpHeaderIfPresent(response: ByteArray): ByteArray {
+        if (response.size < 8) throw EOFException("IPP response was too short")
+        // HttpURLConnection normally removes HTTP framing. This also makes the
+        // parser tolerant of callers/tests passing a raw HTTP response.
+        for (i in 0 until minOf(response.size - 3, 8192)) {
+            if (response[i] == 13.toByte() && response[i + 1] == 10.toByte() &&
+                response[i + 2] == 13.toByte() && response[i + 3] == 10.toByte()
+            ) {
+                val prefix = String(response, 0, i, Charsets.ISO_8859_1)
+                if (prefix.startsWith("HTTP/")) return response.copyOfRange(i + 4, response.size)
+                break
+            }
+        }
+        return response
+    }
+
+    private fun parseResponse(body: ByteArray): ParsedResponse {
+        if (body.size < 8) throw EOFException("Invalid IPP response")
+        val statusCode = ((body[2].toInt() and 0xff) shl 8) or (body[3].toInt() and 0xff)
+        var offset = 8 // version(2), status(2), request-id(4)
+        var previousName = ""
+        val attrs = linkedMapOf<String, MutableList<String>>()
+
+        while (offset < body.size) {
+            val tag = body[offset++].toInt() and 0xff
+            if (tag == TAG_END_ATTRIBUTES) break
+            if (tag < 0x10) continue // group delimiter
+            if (offset + 2 > body.size) break
+            val nameLength = readUnsignedShort(body, offset); offset += 2
+            if (offset + nameLength + 2 > body.size) break
+            val name = if (nameLength > 0) {
+                String(body, offset, nameLength, TEXT_CHARSET).also { previousName = it }
+            } else previousName
+            offset += nameLength
+            val valueLength = readUnsignedShort(body, offset); offset += 2
+            if (offset + valueLength > body.size) break
+            val value = decodeValue(tag, body.copyOfRange(offset, offset + valueLength))
+            offset += valueLength
+            if (name.isNotBlank() && value != null) attrs.getOrPut(name) { mutableListOf() }.add(value)
+        }
+        return ParsedResponse(statusCode, attrs)
+    }
+
+    private fun readUnsignedShort(bytes: ByteArray, offset: Int): Int =
+        ((bytes[offset].toInt() and 0xff) shl 8) or (bytes[offset + 1].toInt() and 0xff)
+
+    private fun decodeValue(tag: Int, bytes: ByteArray): String? {
+        if (bytes.isEmpty()) return ""
+        // Integer and enum IPP values are four-byte network-order integers.
+        if ((tag == 0x21 || tag == 0x23) && bytes.size == 4) {
+            val n = ((bytes[0].toInt() and 0xff) shl 24) or
+                ((bytes[1].toInt() and 0xff) shl 16) or
+                ((bytes[2].toInt() and 0xff) shl 8) or
+                (bytes[3].toInt() and 0xff)
+            return n.toString()
+        }
+        return String(bytes, TEXT_CHARSET).trim()
+    }
+
+    private fun values(attrs: Map<String, List<String>>, key: String): List<String> =
+        attrs[key].orEmpty().filter { it.isNotBlank() }
+
+    private fun toCapabilities(attrs: Map<String, List<String>>): PrinterCapabilities {
+        val color = values(attrs, "color-supported").any { it.equals("true", true) || it == "1" }
+        val sides = values(attrs, "sides-supported")
+        val media = values(attrs, "media-supported").toMutableSet()
+        values(attrs, "media-col-database").forEach { media.add(it) }
+        return PrinterCapabilities(
+            printerName = values(attrs, "printer-name").firstOrNull(),
+            makeAndModel = values(attrs, "printer-make-and-model").firstOrNull(),
+            documentFormats = values(attrs, "document-format-supported").toSet(),
+            mediaSizes = media,
+            resolutions = values(attrs, "printer-resolution-supported").toSet(),
+            colorSupported = color,
+            duplexSupported = sides.any { it.equals("two-sided-long-edge", true) || it.equals("two-sided-short-edge", true) },
+            printerState = values(attrs, "printer-state").firstOrNull()?.toIntOrNull(),
+            printerStateReasons = values(attrs, "printer-state-reasons").toSet()
+        )
     }
 }
