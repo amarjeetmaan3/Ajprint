@@ -13,24 +13,30 @@ import java.net.HttpURLConnection
 import java.net.Socket
 import java.net.URL
 
-enum class PrinterTransport { RAW_PDL, IPP }
+enum class PrinterTransport { RAW_PDL, IPP, LPD }
 
 data class DiscoveredPrinter(
     val name: String,
     val host: String,
     val port: Int,
     val transport: PrinterTransport = if (port == 631) PrinterTransport.IPP else PrinterTransport.RAW_PDL,
-    val capabilities: IppClient.PrinterCapabilities? = null
+    val capabilities: IppClient.PrinterCapabilities? = null,
+    val resource: String = "/ipp/print"
 ) {
     fun displayName(): String {
         val model = capabilities?.makeAndModel?.takeIf { it.isNotBlank() }
         val resolvedName = capabilities?.printerName?.takeIf { it.isNotBlank() } ?: name
         val identity = model?.let { "$resolvedName — $it" } ?: resolvedName
         val featureText = capabilities?.summary()
+        val transportLabel = when (transport) {
+            PrinterTransport.IPP -> "IPP"
+            PrinterTransport.LPD -> "LPD"
+            PrinterTransport.RAW_PDL -> "RAW"
+        }
         return if (featureText.isNullOrBlank()) {
-            "$identity ($host:$port)"
+            "$identity ($transportLabel · $host:$port)"
         } else {
-            "$identity ($host:$port) · $featureText"
+            "$identity ($transportLabel · $host:$port) · $featureText"
         }
     }
 }
@@ -40,18 +46,19 @@ class WifiPrintEngine(private val context: Context) {
         private const val TAG = "AJ_WIFI"
         private const val RAW_PORT = 9100
         private const val IPP_PORT = 631
+        private const val LPD_PORT = 515
     }
 
     private val nsdManager by lazy { context.getSystemService(Context.NSD_SERVICE) as NsdManager }
     private val discoveryListeners = mutableListOf<NsdManager.DiscoveryListener>()
     private val discoveredKeys = mutableSetOf<String>()
 
-    /** Discover raw PDL and IPP services; query IPP attributes before reporting capability data. */
+    /** Discover JetDirect/RAW, IPP (AirPrint/Mopria-style), and LPD DNS-SD services. */
     @Synchronized
     fun discoverPrinters(onFound: (DiscoveredPrinter) -> Unit, onError: (String) -> Unit) {
         stopDiscovery()
         discoveredKeys.clear()
-        listOf("_pdl-datastream._tcp.", "_ipp._tcp.").forEach { serviceType ->
+        listOf("_pdl-datastream._tcp.", "_ipp._tcp.", "_printer._tcp.").forEach { serviceType ->
             val listener = object : NsdManager.DiscoveryListener {
                 override fun onDiscoveryStarted(regType: String) {}
                 override fun onServiceFound(service: NsdServiceInfo) {
@@ -63,17 +70,15 @@ class WifiPrintEngine(private val context: Context) {
                         override fun onServiceResolved(info: NsdServiceInfo) {
                             val host = info.host?.hostAddress ?: return
                             val port = info.port.takeIf { it in 1..65535 } ?: return
-                            val isIpp = info.serviceType?.contains("_ipp._tcp", ignoreCase = true) == true
-                            val transport = if (isIpp) PrinterTransport.IPP else PrinterTransport.RAW_PDL
+                            val type = info.serviceType.orEmpty()
+                            val transport = when {
+                                type.contains("_ipp._tcp", ignoreCase = true) -> PrinterTransport.IPP
+                                type.contains("_printer._tcp", ignoreCase = true) -> PrinterTransport.LPD
+                                else -> PrinterTransport.RAW_PDL
+                            }
                             val key = "$host:$port:$transport"
                             synchronized(this@WifiPrintEngine) {
                                 if (!discoveredKeys.add(key)) return
-                            }
-
-                            val fallback = DiscoveredPrinter(info.serviceName, host, port, transport)
-                            if (!isIpp) {
-                                onFound(fallback)
-                                return
                             }
 
                             val resource = info.attributes["rp"]
@@ -82,17 +87,28 @@ class WifiPrintEngine(private val context: Context) {
                                 ?.takeIf { it.isNotBlank() }
                                 ?.let { "/" + it.trimStart('/') }
                                 ?: "/ipp/print"
+                            val fallback = DiscoveredPrinter(
+                                name = info.serviceName,
+                                host = host,
+                                port = port,
+                                transport = transport,
+                                resource = if (transport == PrinterTransport.IPP) resource else "lp"
+                            )
+                            if (transport != PrinterTransport.IPP) {
+                                onFound(fallback)
+                                return
+                            }
+
                             IppClient.queryPrinterAttributesAsync(host, port, resource) { result ->
                                 val caps = result.capabilities
                                 if (caps == null) {
                                     Log.i(TAG, "IPP capability query failed for $host:$port: ${result.error}")
                                     onFound(fallback)
                                 } else {
-                                    val printer = fallback.copy(
+                                    onFound(fallback.copy(
                                         name = caps.printerName?.takeIf { it.isNotBlank() } ?: fallback.name,
                                         capabilities = caps
-                                    )
-                                    onFound(printer)
+                                    ))
                                 }
                             }
                         }
@@ -126,14 +142,13 @@ class WifiPrintEngine(private val context: Context) {
         discoveryListeners.clear()
     }
 
-    /**
-     * RAW ports receive PCL directly. IPP is used only after querying the printer
-     * and confirming that its advertised document formats include PCL.
-     */
+    /** Print to RAW PDL, LPD, or IPP only when the printer advertises PCL support. */
     fun printBitmaps(
         bitmaps: List<Bitmap>,
         ipAddress: String,
         port: Int = RAW_PORT,
+        transport: PrinterTransport = if (port == IPP_PORT) PrinterTransport.IPP else if (port == LPD_PORT) PrinterTransport.LPD else PrinterTransport.RAW_PDL,
+        resource: String = "/ipp/print",
         onDone: (Boolean, String?) -> Unit
     ) {
         Thread {
@@ -141,18 +156,20 @@ class WifiPrintEngine(private val context: Context) {
                 val document = ByteArrayOutputStream()
                 bitmaps.forEach { document.write(EscPosHelper.bitmapToPclRaster(it)) }
                 val bytes = document.toByteArray()
-                if (port == IPP_PORT) {
-                    val query = IppClient.queryPrinterAttributes(ipAddress, port)
-                    val caps = query.capabilities
-                        ?: throw IllegalStateException(query.error ?: "IPP printer capabilities could not be read")
-                    if (!caps.supportsPcl) {
-                        throw IllegalStateException(
-                            "यह IPP प्रिंटर PCL सपोर्ट घोषित नहीं करता। उसके समर्थित फॉर्मेट के लिए अलग प्रिंटिंग रास्ता चाहिए।"
-                        )
+                when (transport) {
+                    PrinterTransport.IPP -> {
+                        val query = IppClient.queryPrinterAttributes(ipAddress, port, resource)
+                        val caps = query.capabilities
+                            ?: throw IllegalStateException(query.error ?: "IPP printer capabilities could not be read")
+                        if (!caps.supportsPcl) {
+                            throw IllegalStateException(
+                                "यह IPP प्रिंटर PCL सपोर्ट घोषित नहीं करता। इसके समर्थित फॉर्मेट के लिए अलग प्रिंटिंग इंजन चाहिए।"
+                            )
+                        }
+                        submitIppPcl(ipAddress, port, resource, bytes)
                     }
-                    submitIppPcl(ipAddress, port, bytes)
-                } else {
-                    Socket(ipAddress, port).use { socket ->
+                    PrinterTransport.LPD -> submitLpd(ipAddress, port, resource.trim('/').ifBlank { "lp" }, bytes)
+                    PrinterTransport.RAW_PDL -> Socket(ipAddress, port).use { socket ->
                         socket.soTimeout = 15000
                         socket.getOutputStream().use { out -> out.write(bytes); out.flush() }
                     }
@@ -165,9 +182,10 @@ class WifiPrintEngine(private val context: Context) {
         }.apply { name = "AJ-WiFi-Print"; isDaemon = true; start() }
     }
 
-    private fun submitIppPcl(host: String, port: Int, document: ByteArray) {
-        val ipp = buildPrintJobRequest(host, port, document)
-        val connection = URL("http://$host:$port/ipp/print").openConnection() as HttpURLConnection
+    private fun submitIppPcl(host: String, port: Int, resource: String, document: ByteArray) {
+        val path = "/" + resource.trimStart('/')
+        val ipp = buildPrintJobRequest(host, port, path, document)
+        val connection = URL("http://$host:$port$path").openConnection() as HttpURLConnection
         try {
             connection.requestMethod = "POST"
             connection.connectTimeout = 10000
@@ -190,7 +208,30 @@ class WifiPrintEngine(private val context: Context) {
         }
     }
 
-    private fun buildPrintJobRequest(host: String, port: Int, document: ByteArray): ByteArray {
+    /** RFC 1179 LPD job transfer, using the printer's advertised queue when available. */
+    private fun submitLpd(host: String, port: Int, queue: String, document: ByteArray) {
+        val safeHost = "ajprint"
+        val control = "H$safeHost\nPajprint\nJajprint-job\nldfA001$safeHost\n".toByteArray(Charsets.US_ASCII)
+        Socket(host, port).use { socket ->
+            socket.soTimeout = 15000
+            val input = socket.getInputStream()
+            val output = socket.getOutputStream()
+            fun command(bytes: ByteArray) {
+                output.write(bytes); output.flush()
+                val ack = input.read()
+                if (ack != 0) throw IllegalStateException("LPD printer rejected request (ack=$ack)")
+            }
+            command(byteArrayOf(0x02) + "$queue\n".toByteArray(Charsets.US_ASCII))
+            command(byteArrayOf(0x03) + "${document.size} dfA001$safeHost\n".toByteArray(Charsets.US_ASCII))
+            output.write(document); output.write(0); output.flush()
+            if (input.read() != 0) throw IllegalStateException("LPD printer rejected document data")
+            command(byteArrayOf(0x02) + "${control.size} cfA001$safeHost\n".toByteArray(Charsets.US_ASCII))
+            output.write(control); output.write(0); output.flush()
+            if (input.read() != 0) throw IllegalStateException("LPD printer rejected control file")
+        }
+    }
+
+    private fun buildPrintJobRequest(host: String, port: Int, resource: String, document: ByteArray): ByteArray {
         val attrs = ByteArrayOutputStream()
         val data = DataOutputStream(attrs)
         fun short(value: Int) { data.writeShort(value) }
@@ -199,16 +240,16 @@ class WifiPrintEngine(private val context: Context) {
             val v = value.toByteArray(Charsets.UTF_8)
             data.writeByte(tag); short(n.size); data.write(n); short(v.size); data.write(v)
         }
-        data.writeByte(1); data.writeByte(1) // IPP/1.1
-        short(0x0002) // Print-Job
+        data.writeByte(1); data.writeByte(1)
+        short(0x0002)
         data.writeInt(1)
-        data.writeByte(0x01) // operation attributes
+        data.writeByte(0x01)
         attr(0x47, "attributes-charset", "utf-8")
         attr(0x48, "attributes-natural-language", "en")
-        attr(0x45, "printer-uri", "ipp://$host:$port/ipp/print")
+        attr(0x45, "printer-uri", "ipp://$host:$port$resource")
         attr(0x42, "requesting-user-name", "AJPrint")
         attr(0x49, "document-format", "application/vnd.hp-PCL")
-        data.writeByte(0x03) // end attributes
+        data.writeByte(0x03)
         data.write(document)
         return attrs.toByteArray()
     }
