@@ -2,6 +2,9 @@ package com.ajprint.app.printing
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.Rect
+import android.graphics.pdf.PdfDocument
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.util.Log
@@ -161,12 +164,18 @@ class WifiPrintEngine(private val context: Context) {
                         val query = IppClient.queryPrinterAttributes(ipAddress, port, resource)
                         val caps = query.capabilities
                             ?: throw IllegalStateException(query.error ?: "IPP printer capabilities could not be read")
-                        if (!caps.supportsPcl) {
-                            throw IllegalStateException(
-                                "यह IPP प्रिंटर PCL सपोर्ट घोषित नहीं करता। इसके समर्थित फॉर्मेट के लिए अलग प्रिंटिंग इंजन चाहिए।"
+                        when {
+                            caps.supportsPcl -> submitIppDocument(
+                                ipAddress, port, resource, bytes, "application/vnd.hp-PCL"
+                            )
+                            caps.supportsPdf -> submitIppDocument(
+                                ipAddress, port, resource, createPdfDocument(bitmaps), "application/pdf"
+                            )
+                            else -> throw IllegalStateException(
+                                "IPP प्रिंटर ने PCL या PDF सपोर्ट घोषित नहीं किया। समर्थित फॉर्मेट: " +
+                                    caps.documentFormats.joinToString().ifBlank { "जानकारी उपलब्ध नहीं" }
                             )
                         }
-                        submitIppPcl(ipAddress, port, resource, bytes)
                     }
                     PrinterTransport.LPD -> submitLpd(ipAddress, port, resource.trim('/').ifBlank { "lp" }, bytes)
                     PrinterTransport.RAW_PDL -> Socket(ipAddress, port).use { socket ->
@@ -182,9 +191,15 @@ class WifiPrintEngine(private val context: Context) {
         }.apply { name = "AJ-WiFi-Print"; isDaemon = true; start() }
     }
 
-    private fun submitIppPcl(host: String, port: Int, resource: String, document: ByteArray) {
+    private fun submitIppDocument(
+        host: String,
+        port: Int,
+        resource: String,
+        document: ByteArray,
+        documentFormat: String
+    ) {
         val path = "/" + resource.trimStart('/')
-        val ipp = buildPrintJobRequest(host, port, path, document)
+        val ipp = buildPrintJobRequest(host, port, path, document, documentFormat)
         val connection = URL("http://$host:$port$path").openConnection() as HttpURLConnection
         try {
             connection.requestMethod = "POST"
@@ -231,7 +246,32 @@ class WifiPrintEngine(private val context: Context) {
         }
     }
 
-    private fun buildPrintJobRequest(host: String, port: Int, resource: String, document: ByteArray): ByteArray {
+    /** Creates a standard A4 PDF fallback for IPP printers that advertise PDF but not PCL. */
+    private fun createPdfDocument(bitmaps: List<Bitmap>): ByteArray {
+        val pdf = PdfDocument()
+        try {
+            bitmaps.forEachIndexed { index, bitmap ->
+                val pageInfo = PdfDocument.PageInfo.Builder(595, 842, index + 1).create()
+                val page = pdf.startPage(pageInfo)
+                page.canvas.drawColor(Color.WHITE)
+                page.canvas.drawBitmap(bitmap, null, Rect(0, 0, 595, 842), null)
+                pdf.finishPage(page)
+            }
+            val output = ByteArrayOutputStream()
+            pdf.writeTo(output)
+            return output.toByteArray()
+        } finally {
+            pdf.close()
+        }
+    }
+
+    private fun buildPrintJobRequest(
+        host: String,
+        port: Int,
+        resource: String,
+        document: ByteArray,
+        documentFormat: String
+    ): ByteArray {
         val attrs = ByteArrayOutputStream()
         val data = DataOutputStream(attrs)
         fun short(value: Int) { data.writeShort(value) }
@@ -248,7 +288,7 @@ class WifiPrintEngine(private val context: Context) {
         attr(0x48, "attributes-natural-language", "en")
         attr(0x45, "printer-uri", "ipp://$host:$port$resource")
         attr(0x42, "requesting-user-name", "AJPrint")
-        attr(0x49, "document-format", "application/vnd.hp-PCL")
+        attr(0x49, "document-format", documentFormat)
         data.writeByte(0x03)
         data.write(document)
         return attrs.toByteArray()
