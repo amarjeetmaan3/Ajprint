@@ -16,7 +16,7 @@ import java.net.HttpURLConnection
 import java.net.Socket
 import java.net.URL
 
-enum class PrinterTransport { RAW_PDL, IPP, LPD }
+enum class PrinterTransport { RAW_PDL, IPP, IPPS, LPD }
 
 data class DiscoveredPrinter(
     val name: String,
@@ -33,6 +33,7 @@ data class DiscoveredPrinter(
         val featureText = capabilities?.summary()
         val transportLabel = when (transport) {
             PrinterTransport.IPP -> "IPP"
+            PrinterTransport.IPPS -> "IPPS"
             PrinterTransport.LPD -> "LPD"
             PrinterTransport.RAW_PDL -> "RAW"
         }
@@ -61,7 +62,7 @@ class WifiPrintEngine(private val context: Context) {
     fun discoverPrinters(onFound: (DiscoveredPrinter) -> Unit, onError: (String) -> Unit) {
         stopDiscovery()
         discoveredKeys.clear()
-        listOf("_pdl-datastream._tcp.", "_ipp._tcp.", "_printer._tcp.").forEach { serviceType ->
+        listOf("_pdl-datastream._tcp.", "_ipp._tcp.", "_ipps._tcp.", "_printer._tcp.").forEach { serviceType ->
             val listener = object : NsdManager.DiscoveryListener {
                 override fun onDiscoveryStarted(regType: String) {}
                 override fun onServiceFound(service: NsdServiceInfo) {
@@ -75,6 +76,7 @@ class WifiPrintEngine(private val context: Context) {
                             val port = info.port.takeIf { it in 1..65535 } ?: return
                             val type = info.serviceType.orEmpty()
                             val transport = when {
+                                type.contains("_ipps._tcp", ignoreCase = true) -> PrinterTransport.IPPS
                                 type.contains("_ipp._tcp", ignoreCase = true) -> PrinterTransport.IPP
                                 type.contains("_printer._tcp", ignoreCase = true) -> PrinterTransport.LPD
                                 else -> PrinterTransport.RAW_PDL
@@ -97,12 +99,14 @@ class WifiPrintEngine(private val context: Context) {
                                 transport = transport,
                                 resource = if (transport == PrinterTransport.IPP) resource else "lp"
                             )
-                            if (transport != PrinterTransport.IPP) {
+                            if (transport != PrinterTransport.IPP && transport != PrinterTransport.IPPS) {
                                 onFound(fallback)
                                 return
                             }
 
-                            IppClient.queryPrinterAttributesAsync(host, port, resource) { result ->
+                            IppClient.queryPrinterAttributesAsync(
+                                host, port, resource, secure = transport == PrinterTransport.IPPS
+                            ) { result ->
                                 val caps = result.capabilities
                                 if (caps == null) {
                                     Log.i(TAG, "IPP capability query failed for $host:$port: ${result.error}")
@@ -160,16 +164,17 @@ class WifiPrintEngine(private val context: Context) {
                 bitmaps.forEach { document.write(EscPosHelper.bitmapToPclRaster(it)) }
                 val bytes = document.toByteArray()
                 when (transport) {
-                    PrinterTransport.IPP -> {
-                        val query = IppClient.queryPrinterAttributes(ipAddress, port, resource)
+                    PrinterTransport.IPP, PrinterTransport.IPPS -> {
+                        val secure = transport == PrinterTransport.IPPS
+                        val query = IppClient.queryPrinterAttributes(ipAddress, port, resource, secure = secure)
                         val caps = query.capabilities
                             ?: throw IllegalStateException(query.error ?: "IPP printer capabilities could not be read")
                         when {
                             caps.supportsPcl -> submitIppDocument(
-                                ipAddress, port, resource, bytes, "application/vnd.hp-PCL"
+                                ipAddress, port, resource, bytes, "application/vnd.hp-PCL", secure
                             )
                             caps.supportsPdf -> submitIppDocument(
-                                ipAddress, port, resource, createPdfDocument(bitmaps), "application/pdf"
+                                ipAddress, port, resource, createPdfDocument(bitmaps), "application/pdf", secure
                             )
                             else -> throw IllegalStateException(
                                 "IPP प्रिंटर ने PCL या PDF सपोर्ट घोषित नहीं किया। समर्थित फॉर्मेट: " +
@@ -196,11 +201,13 @@ class WifiPrintEngine(private val context: Context) {
         port: Int,
         resource: String,
         document: ByteArray,
-        documentFormat: String
+        documentFormat: String,
+        secure: Boolean
     ) {
         val path = "/" + resource.trimStart('/')
-        val ipp = buildPrintJobRequest(host, port, path, document, documentFormat)
-        val connection = URL("http://$host:$port$path").openConnection() as HttpURLConnection
+        val ipp = buildPrintJobRequest(host, port, path, document, documentFormat, secure)
+        val scheme = if (secure) "https" else "http"
+        val connection = URL("$scheme://$host:$port$path").openConnection() as HttpURLConnection
         try {
             connection.requestMethod = "POST"
             connection.connectTimeout = 10000
@@ -270,7 +277,8 @@ class WifiPrintEngine(private val context: Context) {
         port: Int,
         resource: String,
         document: ByteArray,
-        documentFormat: String
+        documentFormat: String,
+        secure: Boolean
     ): ByteArray {
         val attrs = ByteArrayOutputStream()
         val data = DataOutputStream(attrs)
@@ -286,7 +294,7 @@ class WifiPrintEngine(private val context: Context) {
         data.writeByte(0x01)
         attr(0x47, "attributes-charset", "utf-8")
         attr(0x48, "attributes-natural-language", "en")
-        attr(0x45, "printer-uri", "ipp://$host:$port$resource")
+        attr(0x45, "printer-uri", "${if (secure) "ipps" else "ipp"}://$host:$port$resource")
         attr(0x42, "requesting-user-name", "AJPrint")
         attr(0x49, "document-format", documentFormat)
         data.writeByte(0x03)
