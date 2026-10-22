@@ -124,6 +124,7 @@ class PrinterSelectActivity : BaseActivity() {
                 resultIntent.putExtra("PRINTER_PORT", option.printer.port)
                 resultIntent.putExtra("PRINTER_NAME", option.printer.name)
                 resultIntent.putExtra("PRINTER_TRANSPORT", option.printer.transport.name)
+                resultIntent.putExtra("PRINTER_RESOURCE", option.printer.resource)
                 resultIntent.putExtra("PRINTER_MODEL", option.printer.capabilities?.makeAndModel)
                 resultIntent.putExtra("PRINTER_COLOR_SUPPORTED", option.printer.capabilities?.colorSupported ?: false)
                 resultIntent.putExtra("PRINTER_DUPLEX_SUPPORTED", option.printer.capabilities?.duplexSupported ?: false)
