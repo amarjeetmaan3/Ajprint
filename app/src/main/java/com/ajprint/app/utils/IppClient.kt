@@ -9,10 +9,8 @@ import java.nio.charset.Charset
 
 /**
  * Small IPP/1.1 client for querying advertised printer capabilities.
- *
- * This is deliberately a capability probe, not a universal printer driver.
- * Call it off the main thread. Unsupported or non-IPP endpoints return a
- * descriptive failure so callers can fall back to another transport.
+ * This is a capability probe, not a universal printer driver. Call it off
+ * the main thread. Unsupported endpoints return a descriptive failure.
  */
 object IppClient {
     data class PrinterCapabilities(
@@ -28,8 +26,7 @@ object IppClient {
     ) {
         val supportsPcl: Boolean
             get() = documentFormats.any {
-                it.contains("pcl", ignoreCase = true) ||
-                    it.contains("pclxl", ignoreCase = true)
+                it.contains("pcl", ignoreCase = true) || it.contains("pclxl", ignoreCase = true)
             }
 
         val supportsPdf: Boolean
@@ -57,9 +54,6 @@ object IppClient {
         val error: String? = null
     )
 
-    private const val IPP_VERSION_MAJOR = 1
-    private const val IPP_VERSION_MINOR = 1
-    private const val OP_GET_PRINTER_ATTRIBUTES = 0x000B
     private const val TAG_OPERATION_ATTRIBUTES = 0x01
     private const val TAG_END_ATTRIBUTES = 0x03
     private const val TAG_CHARSET = 0x47
@@ -69,10 +63,7 @@ object IppClient {
     private const val TAG_NAME = 0x42
     private val TEXT_CHARSET: Charset = Charsets.UTF_8
 
-    /**
-     * Queries a printer using HTTP(S) + IPP. The resource should be obtained
-     * from the DNS-SD TXT record when available (for example, ipp/print).
-     */
+    /** Queries an IPP printer. resource should come from DNS-SD TXT "rp" when present. */
     fun queryPrinterAttributes(
         host: String,
         port: Int = 631,
@@ -80,15 +71,11 @@ object IppClient {
         secure: Boolean = false,
         timeoutMs: Int = 7000
     ): QueryResult {
-        if (host.isBlank() || port !in 1..65535) {
-            return QueryResult(error = "Invalid printer address")
-        }
+        if (host.isBlank() || port !in 1..65535) return QueryResult(error = "Invalid printer address")
         val normalizedResource = "/" + resource.trimStart('/')
         val scheme = if (secure) "https" else "http"
-        val printerUriScheme = if (secure) "ipps" else "ipp"
-        val request = buildGetPrinterAttributesRequest(
-            "$printerUriScheme://$host:$port$normalizedResource"
-        )
+        val ippScheme = if (secure) "ipps" else "ipp"
+        val request = buildGetPrinterAttributesRequest("$ippScheme://$host:$port$normalizedResource")
         val connection = try {
             URL("$scheme://$host:$port$normalizedResource").openConnection() as HttpURLConnection
         } catch (e: Exception) {
@@ -104,15 +91,11 @@ object IppClient {
             connection.setRequestProperty("Accept", "application/ipp")
             connection.setFixedLengthStreamingMode(request.size)
             connection.outputStream.use { it.write(request) }
-
-            val status = connection.responseCode
-            val response = (if (status in 200..299) connection.inputStream else connection.errorStream)
+            val httpStatus = connection.responseCode
+            val response = (if (httpStatus in 200..299) connection.inputStream else connection.errorStream)
                 ?.use { it.readBytes() } ?: byteArrayOf()
-            if (status !in 200..299) {
-                return QueryResult(error = "IPP endpoint returned HTTP $status")
-            }
-            val ippBody = stripHttpHeaderIfPresent(response)
-            val parsed = parseResponse(ippBody)
+            if (httpStatus !in 200..299) return QueryResult(error = "IPP endpoint returned HTTP $httpStatus")
+            val parsed = parseResponse(stripHttpHeaderIfPresent(response))
             if (parsed.statusCode >= 0x0400) {
                 return QueryResult(error = "Printer rejected IPP query (status 0x${parsed.statusCode.toString(16)})")
             }
@@ -124,7 +107,6 @@ object IppClient {
         }
     }
 
-    /** Async convenience wrapper for UI callers. */
     fun queryPrinterAttributesAsync(
         host: String,
         port: Int = 631,
@@ -132,23 +114,18 @@ object IppClient {
         secure: Boolean = false,
         onResult: (QueryResult) -> Unit
     ) {
-        Thread {
-            onResult(queryPrinterAttributes(host, port, resource, secure))
-        }.apply { name = "AJ-IPP-CapabilityQuery"; isDaemon = true; start() }
+        Thread { onResult(queryPrinterAttributes(host, port, resource, secure)) }
+            .apply { name = "AJ-IPP-CapabilityQuery"; isDaemon = true; start() }
     }
 
-    private data class ParsedResponse(
-        val statusCode: Int,
-        val attributes: Map<String, List<String>>
-    )
+    private data class ParsedResponse(val statusCode: Int, val attributes: Map<String, List<String>>)
 
     private fun buildGetPrinterAttributesRequest(printerUri: String): ByteArray {
         val bytes = ByteArrayOutputStream()
         val out = DataOutputStream(bytes)
-        out.writeByte(IPP_VERSION_MAJOR)
-        out.writeByte(IPP_VERSION_MINOR)
-        out.writeShort(OP_GET_PRINTER_ATTRIBUTES)
-        out.writeInt(1)
+        out.writeByte(1); out.writeByte(1) // IPP/1.1
+        out.writeShort(0x000B) // Get-Printer-Attributes
+        out.writeInt(1) // request-id
         out.writeByte(TAG_OPERATION_ATTRIBUTES)
         writeAttribute(out, TAG_CHARSET, "attributes-charset", "utf-8")
         writeAttribute(out, TAG_LANGUAGE, "attributes-natural-language", "en")
@@ -159,7 +136,6 @@ object IppClient {
             "printer-make-and-model",
             "document-format-supported",
             "media-supported",
-            "media-col-database",
             "printer-resolution-supported",
             "color-supported",
             "sides-supported",
@@ -175,16 +151,12 @@ object IppClient {
         val nameBytes = name.toByteArray(TEXT_CHARSET)
         val valueBytes = value.toByteArray(TEXT_CHARSET)
         out.writeByte(tag)
-        out.writeShort(nameBytes.size)
-        out.write(nameBytes)
-        out.writeShort(valueBytes.size)
-        out.write(valueBytes)
+        out.writeShort(nameBytes.size); out.write(nameBytes)
+        out.writeShort(valueBytes.size); out.write(valueBytes)
     }
 
     private fun stripHttpHeaderIfPresent(response: ByteArray): ByteArray {
         if (response.size < 8) throw EOFException("IPP response was too short")
-        // HttpURLConnection normally removes HTTP framing. This also makes the
-        // parser tolerant of callers/tests passing a raw HTTP response.
         for (i in 0 until minOf(response.size - 3, 8192)) {
             if (response[i] == 13.toByte() && response[i + 1] == 10.toByte() &&
                 response[i + 2] == 13.toByte() && response[i + 3] == 10.toByte()
@@ -200,14 +172,13 @@ object IppClient {
     private fun parseResponse(body: ByteArray): ParsedResponse {
         if (body.size < 8) throw EOFException("Invalid IPP response")
         val statusCode = ((body[2].toInt() and 0xff) shl 8) or (body[3].toInt() and 0xff)
-        var offset = 8 // version(2), status(2), request-id(4)
+        var offset = 8
         var previousName = ""
         val attrs = linkedMapOf<String, MutableList<String>>()
-
         while (offset < body.size) {
             val tag = body[offset++].toInt() and 0xff
             if (tag == TAG_END_ATTRIBUTES) break
-            if (tag < 0x10) continue // group delimiter
+            if (tag < 0x10) continue // IPP group delimiter
             if (offset + 2 > body.size) break
             val nameLength = readUnsignedShort(body, offset); offset += 2
             if (offset + nameLength + 2 > body.size) break
@@ -229,7 +200,7 @@ object IppClient {
 
     private fun decodeValue(tag: Int, bytes: ByteArray): String? {
         if (bytes.isEmpty()) return ""
-        // Integer and enum IPP values are four-byte network-order integers.
+        if (tag == 0x22 && bytes.size == 1) return if (bytes[0].toInt() == 0) "false" else "true"
         if ((tag == 0x21 || tag == 0x23) && bytes.size == 4) {
             val n = ((bytes[0].toInt() and 0xff) shl 24) or
                 ((bytes[1].toInt() and 0xff) shl 16) or
@@ -237,8 +208,20 @@ object IppClient {
                 (bytes[3].toInt() and 0xff)
             return n.toString()
         }
+        if (tag == 0x32 && bytes.size == 9) {
+            val x = readInt(bytes, 0)
+            val y = readInt(bytes, 4)
+            val units = if (bytes[8].toInt() == 3) "dpi" else "dpcm"
+            return "$x x $y $units"
+        }
         return String(bytes, TEXT_CHARSET).trim()
     }
+
+    private fun readInt(bytes: ByteArray, offset: Int): Int =
+        ((bytes[offset].toInt() and 0xff) shl 24) or
+            ((bytes[offset + 1].toInt() and 0xff) shl 16) or
+            ((bytes[offset + 2].toInt() and 0xff) shl 8) or
+            (bytes[offset + 3].toInt() and 0xff)
 
     private fun values(attrs: Map<String, List<String>>, key: String): List<String> =
         attrs[key].orEmpty().filter { it.isNotBlank() }
@@ -246,16 +229,16 @@ object IppClient {
     private fun toCapabilities(attrs: Map<String, List<String>>): PrinterCapabilities {
         val color = values(attrs, "color-supported").any { it.equals("true", true) || it == "1" }
         val sides = values(attrs, "sides-supported")
-        val media = values(attrs, "media-supported").toMutableSet()
-        values(attrs, "media-col-database").forEach { media.add(it) }
         return PrinterCapabilities(
             printerName = values(attrs, "printer-name").firstOrNull(),
             makeAndModel = values(attrs, "printer-make-and-model").firstOrNull(),
             documentFormats = values(attrs, "document-format-supported").toSet(),
-            mediaSizes = media,
+            mediaSizes = values(attrs, "media-supported").toSet(),
             resolutions = values(attrs, "printer-resolution-supported").toSet(),
             colorSupported = color,
-            duplexSupported = sides.any { it.equals("two-sided-long-edge", true) || it.equals("two-sided-short-edge", true) },
+            duplexSupported = sides.any {
+                it.equals("two-sided-long-edge", true) || it.equals("two-sided-short-edge", true)
+            },
             printerState = values(attrs, "printer-state").firstOrNull()?.toIntOrNull(),
             printerStateReasons = values(attrs, "printer-state-reasons").toSet()
         )
