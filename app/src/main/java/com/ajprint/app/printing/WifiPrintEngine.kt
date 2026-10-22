@@ -97,7 +97,12 @@ class WifiPrintEngine(private val context: Context) {
                                 host = host,
                                 port = port,
                                 transport = transport,
-                                resource = if (transport == PrinterTransport.IPP) resource else "lp"
+                                resource = when (transport) {
+                                    PrinterTransport.IPP, PrinterTransport.IPPS -> resource
+                                    PrinterTransport.LPD -> info.attributes["rp"]
+                                        ?.toString(Charsets.UTF_8)?.trim()?.ifBlank { "lp" } ?: "lp"
+                                    PrinterTransport.RAW_PDL -> "/ipp/print"
+                                }
                             )
                             if (transport != PrinterTransport.IPP && transport != PrinterTransport.IPPS) {
                                 onFound(fallback)
