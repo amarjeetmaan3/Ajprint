@@ -1,5 +1,6 @@
 package com.ajprint.app
 
+import android.bluetooth.BluetoothAdapter
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -53,6 +54,11 @@ class PrintPreviewActivity : BaseActivity() {
                     data.getStringExtra("PRINTER_NAME") ?: "WiFi Printer",
                     data.getStringExtra("PRINTER_IP") ?: "",
                     data.getIntExtra("PRINTER_PORT", 9100)
+                )
+                "BLUETOOTH" -> PrinterPrefs.saveBluetoothPrinter(
+                    this,
+                    data.getStringExtra("PRINTER_NAME") ?: "Bluetooth Printer",
+                    data.getStringExtra("PRINTER_BT_ADDRESS") ?: ""
                 )
             }
             updateSelectedPrinterLabel()
@@ -366,6 +372,7 @@ class PrintPreviewActivity : BaseActivity() {
         val label = when (PrinterPrefs.getType(this)) {
             "USB" -> "🔌 USB प्रिंटर चुना गया"
             "WIFI" -> "📶 ${PrinterPrefs.getName(this)}"
+            "BLUETOOTH" -> "🟦 ${PrinterPrefs.getName(this)}"
             else -> getString(R.string.no_printer_selected)
         }
         findViewById<TextView>(R.id.tvSelectedPrinter).text = label
@@ -401,6 +408,25 @@ class PrintPreviewActivity : BaseActivity() {
                     return
                 }
                 WifiPrintEngine(this).printBitmaps(bitmaps, ip, port) { success, error -> showResult(success, error) }
+            }
+            "BLUETOOTH" -> {
+                val address = PrinterPrefs.getBluetoothAddress(this)
+                if (address.isNullOrBlank()) {
+                    Toast.makeText(this, "Bluetooth प्रिंटर की जानकारी नहीं मिली", Toast.LENGTH_SHORT).show()
+                    return
+                }
+                try {
+                    val device = BluetoothAdapter.getDefaultAdapter()?.getRemoteDevice(address)
+                    if (device == null) {
+                        Toast.makeText(this, "Bluetooth उपलब्ध नहीं है", Toast.LENGTH_SHORT).show()
+                        return
+                    }
+                    BluetoothPrintEngine(this).printBitmaps(device, bitmaps) { success, error -> showResult(success, error) }
+                } catch (e: SecurityException) {
+                    Toast.makeText(this, "Bluetooth अनुमति नहीं मिली; प्रिंटर दोबारा चुनें", Toast.LENGTH_LONG).show()
+                } catch (e: IllegalArgumentException) {
+                    Toast.makeText(this, "Bluetooth प्रिंटर का पता अमान्य है", Toast.LENGTH_LONG).show()
+                }
             }
             else -> Toast.makeText(this, "पहले प्रिंटर चुनें", Toast.LENGTH_SHORT).show()
         }
