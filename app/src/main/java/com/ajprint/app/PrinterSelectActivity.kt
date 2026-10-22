@@ -1,6 +1,11 @@
 package com.ajprint.app
 
+import android.Manifest
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothManager
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.widget.ArrayAdapter
@@ -8,6 +13,9 @@ import android.widget.Button
 import android.widget.ListView
 import android.widget.ProgressBar
 import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import com.ajprint.app.printing.DiscoveredPrinter
 import com.ajprint.app.printing.UsbOtgPrintEngine
 import com.ajprint.app.printing.WifiPrintEngine
@@ -16,12 +24,21 @@ sealed class PrinterOption(val displayName: String) {
     object Usb : PrinterOption("🔌 USB प्रिंटर (कनेक्टेड)")
     data class Wifi(val printer: DiscoveredPrinter) :
         PrinterOption("📶 ${printer.displayName()}")
+    data class Bluetooth(val device: BluetoothDevice) :
+        PrinterOption("🟦 Bluetooth ${device.name ?: "Printer"} (${device.address})")
 }
 
 class PrinterSelectActivity : BaseActivity() {
     private val options = mutableListOf<PrinterOption>()
     private lateinit var adapter: ArrayAdapter<String>
     private lateinit var wifiEngine: WifiPrintEngine
+
+    private val bluetoothPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) addPairedBluetoothPrinters()
+        else Toast.makeText(this, "Bluetooth प्रिंटर देखने के लिए अनुमति चाहिए", Toast.LENGTH_LONG).show()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -40,8 +57,9 @@ class PrinterSelectActivity : BaseActivity() {
         options.clear()
         adapter.clear()
         findViewById<ProgressBar>(R.id.scanProgress).visibility = View.VISIBLE
-        findViewById<TextView>(R.id.tvStatus).text = "USB और Wi-Fi प्रिंटर खोजे जा रहे हैं..."
+        findViewById<TextView>(R.id.tvStatus).text = "USB, Wi-Fi और paired Bluetooth प्रिंटर खोजे जा रहे हैं..."
         if (UsbOtgPrintEngine(this).findPrinterDevice() != null) addOption(PrinterOption.Usb)
+        addPairedBluetoothPrinters()
 
         wifiEngine.discoverPrinters(
             onFound = { printer -> runOnUiThread { addOption(PrinterOption.Wifi(printer)) } },
@@ -57,17 +75,36 @@ class PrinterSelectActivity : BaseActivity() {
         }, 9000)
     }
 
+    private fun addPairedBluetoothPrinters() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+        ) {
+            bluetoothPermissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+            return
+        }
+        try {
+            val manager = getSystemService(BLUETOOTH_SERVICE) as BluetoothManager
+            val bluetoothAdapter = manager.adapter
+            if (bluetoothAdapter == null || !bluetoothAdapter.isEnabled) return
+            bluetoothAdapter.bondedDevices.orEmpty().forEach { device ->
+                addOption(PrinterOption.Bluetooth(device))
+            }
+        } catch (e: SecurityException) {
+            Toast.makeText(this, "Bluetooth अनुमति नहीं मिली", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun addOption(option: PrinterOption) {
         val existingIndex = options.indexOfFirst {
             when {
                 it is PrinterOption.Wifi && option is PrinterOption.Wifi ->
                     it.printer.host == option.printer.host && it.printer.port == option.printer.port
+                it is PrinterOption.Bluetooth && option is PrinterOption.Bluetooth ->
+                    it.device.address == option.device.address
                 else -> it.displayName == option.displayName
             }
         }
         if (existingIndex >= 0) {
-            // A later IPP response may add the model and feature list for the
-            // same endpoint; update the row instead of displaying duplicates.
             options[existingIndex] = option
             adapter.remove(adapter.getItem(existingIndex))
             adapter.insert(option.displayName, existingIndex)
@@ -90,6 +127,11 @@ class PrinterSelectActivity : BaseActivity() {
                 resultIntent.putExtra("PRINTER_MODEL", option.printer.capabilities?.makeAndModel)
                 resultIntent.putExtra("PRINTER_COLOR_SUPPORTED", option.printer.capabilities?.colorSupported ?: false)
                 resultIntent.putExtra("PRINTER_DUPLEX_SUPPORTED", option.printer.capabilities?.duplexSupported ?: false)
+            }
+            is PrinterOption.Bluetooth -> {
+                resultIntent.putExtra("PRINTER_TYPE", "BLUETOOTH")
+                resultIntent.putExtra("PRINTER_BT_ADDRESS", option.device.address)
+                resultIntent.putExtra("PRINTER_NAME", option.device.name ?: "Bluetooth Printer")
             }
         }
         setResult(RESULT_OK, resultIntent)
