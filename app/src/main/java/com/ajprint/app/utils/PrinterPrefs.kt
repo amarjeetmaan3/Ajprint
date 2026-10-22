@@ -6,12 +6,21 @@ import android.content.Context
 object PrinterPrefs {
     private const val PREFS = "ajprint_printer_prefs"
 
-    fun saveWifiPrinter(context: Context, name: String, ip: String, port: Int) {
+    fun saveWifiPrinter(
+        context: Context,
+        name: String,
+        ip: String,
+        port: Int,
+        transport: String = "AUTO",
+        resource: String = "/ipp/print"
+    ) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("type", "WIFI")
             .putString("name", name)
             .putString("ip", ip)
             .putInt("port", port)
+            .putString("transport", transport)
+            .putString("resource", resource)
             .remove("bt_address")
             .apply()
     }
@@ -23,6 +32,8 @@ object PrinterPrefs {
             .putString("bt_address", address)
             .remove("ip")
             .remove("port")
+            .remove("transport")
+            .remove("resource")
             .apply()
     }
 
@@ -30,6 +41,8 @@ object PrinterPrefs {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("type", "USB")
             .remove("bt_address")
+            .remove("transport")
+            .remove("resource")
             .apply()
     }
 
@@ -44,6 +57,12 @@ object PrinterPrefs {
 
     fun getPort(context: Context): Int =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt("port", 9100)
+
+    fun getTransport(context: Context): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("transport", "AUTO") ?: "AUTO"
+
+    fun getResource(context: Context): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("resource", "/ipp/print") ?: "/ipp/print"
 
     fun getBluetoothAddress(context: Context): String? =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("bt_address", null)
