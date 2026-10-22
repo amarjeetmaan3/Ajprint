@@ -38,6 +38,24 @@ object IppClient {
                     it.equals("application/vnd.cups-postscript", ignoreCase = true)
             }
 
+        /** Formats advertised by many AirPrint and modern office printers. Detection does not imply encoding support. */
+        val supportsPwgRaster: Boolean
+            get() = documentFormats.any {
+                it.equals("image/pwg-raster", ignoreCase = true) ||
+                    it.equals("application/vnd.pwg-raster", ignoreCase = true)
+            }
+
+        val supportsUrf: Boolean
+            get() = documentFormats.any { it.equals("image/urf", ignoreCase = true) }
+
+        val supportsJpeg: Boolean
+            get() = documentFormats.any {
+                it.equals("image/jpeg", ignoreCase = true) || it.equals("image/jpg", ignoreCase = true)
+            }
+
+        val supportsPng: Boolean
+            get() = documentFormats.any { it.equals("image/png", ignoreCase = true) }
+
         fun summary(): String {
             val features = mutableListOf<String>()
             features += if (colorSupported) "Color" else "Monochrome/unknown"
@@ -45,6 +63,10 @@ object IppClient {
             if (supportsPdf) features += "PDF"
             if (supportsPcl) features += "PCL"
             if (supportsPostScript) features += "PostScript"
+            if (supportsPwgRaster) features += "PWG Raster"
+            if (supportsUrf) features += "URF/AirPrint"
+            if (supportsJpeg) features += "JPEG"
+            if (supportsPng) features += "PNG"
             return features.joinToString(" · ")
         }
     }
