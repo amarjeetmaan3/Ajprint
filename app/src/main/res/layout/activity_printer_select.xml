@@ -38,6 +38,13 @@
         android:dividerHeight="1dp"/>
 
     <Button
+        android:id="@+id/btnAddNetworkPrinter"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="IP / Hostname से प्रिंटर जोड़ें"
+        android:padding="14dp"/>
+
+    <Button
         android:id="@+id/btnRescan"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
