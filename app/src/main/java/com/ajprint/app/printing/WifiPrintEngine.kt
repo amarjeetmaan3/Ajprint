@@ -181,8 +181,16 @@ class WifiPrintEngine(private val context: Context) {
                             caps.supportsPdf -> submitIppDocument(
                                 ipAddress, port, resource, createPdfDocument(bitmaps), "application/pdf", secure
                             )
+                            caps.supportsJpeg && bitmaps.size == 1 -> submitIppDocument(
+                                ipAddress, port, resource, encodeBitmap(bitmaps.single(), Bitmap.CompressFormat.JPEG),
+                                "image/jpeg", secure
+                            )
+                            caps.supportsPng && bitmaps.size == 1 -> submitIppDocument(
+                                ipAddress, port, resource, encodeBitmap(bitmaps.single(), Bitmap.CompressFormat.PNG),
+                                "image/png", secure
+                            )
                             else -> throw IllegalStateException(
-                                "IPP प्रिंटर ने PCL या PDF सपोर्ट घोषित नहीं किया। समर्थित फॉर्मेट: " +
+                                "IPP प्रिंटर के लिए PCL/PDF या एक-पेज JPEG/PNG सपोर्ट चाहिए। समर्थित फॉर्मेट: " +
                                     caps.documentFormats.joinToString().ifBlank { "जानकारी उपलब्ध नहीं" }
                             )
                         }
@@ -256,6 +264,16 @@ class WifiPrintEngine(private val context: Context) {
             output.write(control); output.write(0); output.flush()
             if (input.read() != 0) throw IllegalStateException("LPD printer rejected control file")
         }
+    }
+
+    /** Encodes a single-page bitmap only when the IPP printer explicitly advertises that image format. */
+    private fun encodeBitmap(bitmap: Bitmap, format: Bitmap.CompressFormat): ByteArray {
+        val output = ByteArrayOutputStream()
+        val quality = if (format == Bitmap.CompressFormat.JPEG) 95 else 100
+        if (!bitmap.compress(format, quality, output)) {
+            throw IllegalStateException("Image encoding failed")
+        }
+        return output.toByteArray()
     }
 
     /** Creates a standard A4 PDF fallback for IPP printers that advertise PDF but not PCL. */
