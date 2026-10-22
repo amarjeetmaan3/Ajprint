@@ -15,7 +15,7 @@ import com.ajprint.app.printing.WifiPrintEngine
 sealed class PrinterOption(val displayName: String) {
     object Usb : PrinterOption("🔌 USB प्रिंटर (कनेक्टेड)")
     data class Wifi(val printer: DiscoveredPrinter) :
-        PrinterOption("📶 ${printer.name}  (${printer.host}:${printer.port})")
+        PrinterOption("📶 ${printer.displayName()}")
 }
 
 class PrinterSelectActivity : BaseActivity() {
@@ -40,7 +40,7 @@ class PrinterSelectActivity : BaseActivity() {
         options.clear()
         adapter.clear()
         findViewById<ProgressBar>(R.id.scanProgress).visibility = View.VISIBLE
-        findViewById<TextView>(R.id.tvStatus).text = "प्रिंटर खोजे जा रहे हैं..."
+        findViewById<TextView>(R.id.tvStatus).text = "USB और Wi-Fi प्रिंटर खोजे जा रहे हैं..."
         if (UsbOtgPrintEngine(this).findPrinterDevice() != null) addOption(PrinterOption.Usb)
 
         wifiEngine.discoverPrinters(
@@ -54,11 +54,25 @@ class PrinterSelectActivity : BaseActivity() {
             findViewById<ProgressBar>(R.id.scanProgress).visibility = View.GONE
             findViewById<TextView>(R.id.tvStatus).text =
                 if (options.isEmpty()) "कोई प्रिंटर नहीं मिला" else "${options.size} प्रिंटर मिले"
-        }, 6000)
+        }, 9000)
     }
 
     private fun addOption(option: PrinterOption) {
-        if (options.any { it.displayName == option.displayName }) return
+        val existingIndex = options.indexOfFirst {
+            when {
+                it is PrinterOption.Wifi && option is PrinterOption.Wifi ->
+                    it.printer.host == option.printer.host && it.printer.port == option.printer.port
+                else -> it.displayName == option.displayName
+            }
+        }
+        if (existingIndex >= 0) {
+            // A later IPP response may add the model and feature list for the
+            // same endpoint; update the row instead of displaying duplicates.
+            options[existingIndex] = option
+            adapter.remove(adapter.getItem(existingIndex))
+            adapter.insert(option.displayName, existingIndex)
+            return
+        }
         options.add(option)
         adapter.add(option.displayName)
     }
@@ -72,6 +86,10 @@ class PrinterSelectActivity : BaseActivity() {
                 resultIntent.putExtra("PRINTER_IP", option.printer.host)
                 resultIntent.putExtra("PRINTER_PORT", option.printer.port)
                 resultIntent.putExtra("PRINTER_NAME", option.printer.name)
+                resultIntent.putExtra("PRINTER_TRANSPORT", option.printer.transport.name)
+                resultIntent.putExtra("PRINTER_MODEL", option.printer.capabilities?.makeAndModel)
+                resultIntent.putExtra("PRINTER_COLOR_SUPPORTED", option.printer.capabilities?.colorSupported ?: false)
+                resultIntent.putExtra("PRINTER_DUPLEX_SUPPORTED", option.printer.capabilities?.duplexSupported ?: false)
             }
         }
         setResult(RESULT_OK, resultIntent)
