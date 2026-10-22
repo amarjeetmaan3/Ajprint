@@ -6,13 +6,34 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.util.Log
 import com.ajprint.app.utils.EscPosHelper
+import com.ajprint.app.utils.IppClient
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.net.HttpURLConnection
 import java.net.Socket
 import java.net.URL
 
-data class DiscoveredPrinter(val name: String, val host: String, val port: Int)
+enum class PrinterTransport { RAW_PDL, IPP }
+
+data class DiscoveredPrinter(
+    val name: String,
+    val host: String,
+    val port: Int,
+    val transport: PrinterTransport = if (port == 631) PrinterTransport.IPP else PrinterTransport.RAW_PDL,
+    val capabilities: IppClient.PrinterCapabilities? = null
+) {
+    fun displayName(): String {
+        val model = capabilities?.makeAndModel?.takeIf { it.isNotBlank() }
+        val resolvedName = capabilities?.printerName?.takeIf { it.isNotBlank() } ?: name
+        val identity = model?.let { "$resolvedName — $it" } ?: resolvedName
+        val featureText = capabilities?.summary()
+        return if (featureText.isNullOrBlank()) {
+            "$identity ($host:$port)"
+        } else {
+            "$identity ($host:$port) · $featureText"
+        }
+    }
+}
 
 class WifiPrintEngine(private val context: Context) {
     companion object {
@@ -25,7 +46,7 @@ class WifiPrintEngine(private val context: Context) {
     private val discoveryListeners = mutableListOf<NsdManager.DiscoveryListener>()
     private val discoveredKeys = mutableSetOf<String>()
 
-    /** Discover printers advertising either raw PDL (JetDirect) or IPP over mDNS. */
+    /** Discover raw PDL and IPP services; query IPP attributes before reporting capability data. */
     @Synchronized
     fun discoverPrinters(onFound: (DiscoveredPrinter) -> Unit, onError: (String) -> Unit) {
         stopDiscovery()
@@ -42,11 +63,38 @@ class WifiPrintEngine(private val context: Context) {
                         override fun onServiceResolved(info: NsdServiceInfo) {
                             val host = info.host?.hostAddress ?: return
                             val port = info.port.takeIf { it in 1..65535 } ?: return
-                            val key = "$host:$port"
+                            val isIpp = info.serviceType?.contains("_ipp._tcp", ignoreCase = true) == true
+                            val transport = if (isIpp) PrinterTransport.IPP else PrinterTransport.RAW_PDL
+                            val key = "$host:$port:$transport"
                             synchronized(this@WifiPrintEngine) {
                                 if (!discoveredKeys.add(key)) return
                             }
-                            onFound(DiscoveredPrinter(info.serviceName, host, port))
+
+                            val fallback = DiscoveredPrinter(info.serviceName, host, port, transport)
+                            if (!isIpp) {
+                                onFound(fallback)
+                                return
+                            }
+
+                            val resource = info.attributes["rp"]
+                                ?.toString(Charsets.UTF_8)
+                                ?.trim()
+                                ?.takeIf { it.isNotBlank() }
+                                ?.let { "/" + it.trimStart('/') }
+                                ?: "/ipp/print"
+                            IppClient.queryPrinterAttributesAsync(host, port, resource) { result ->
+                                val caps = result.capabilities
+                                if (caps == null) {
+                                    Log.i(TAG, "IPP capability query failed for $host:$port: ${result.error}")
+                                    onFound(fallback)
+                                } else {
+                                    val printer = fallback.copy(
+                                        name = caps.printerName?.takeIf { it.isNotBlank() } ?: fallback.name,
+                                        capabilities = caps
+                                    )
+                                    onFound(printer)
+                                }
+                            }
                         }
                     })
                 }
@@ -79,16 +127,29 @@ class WifiPrintEngine(private val context: Context) {
     }
 
     /**
-     * RAW 9100 receives PCL directly. IPP services receive a proper IPP Print-Job
-     * operation carrying PCL document bytes; the printer must advertise PCL support.
+     * RAW ports receive PCL directly. IPP is used only after querying the printer
+     * and confirming that its advertised document formats include PCL.
      */
-    fun printBitmaps(bitmaps: List<Bitmap>, ipAddress: String, port: Int = RAW_PORT, onDone: (Boolean, String?) -> Unit) {
+    fun printBitmaps(
+        bitmaps: List<Bitmap>,
+        ipAddress: String,
+        port: Int = RAW_PORT,
+        onDone: (Boolean, String?) -> Unit
+    ) {
         Thread {
             try {
                 val document = ByteArrayOutputStream()
                 bitmaps.forEach { document.write(EscPosHelper.bitmapToPclRaster(it)) }
                 val bytes = document.toByteArray()
                 if (port == IPP_PORT) {
+                    val query = IppClient.queryPrinterAttributes(ipAddress, port)
+                    val caps = query.capabilities
+                        ?: throw IllegalStateException(query.error ?: "IPP printer capabilities could not be read")
+                    if (!caps.supportsPcl) {
+                        throw IllegalStateException(
+                            "यह IPP प्रिंटर PCL सपोर्ट घोषित नहीं करता। उसके समर्थित फॉर्मेट के लिए अलग प्रिंटिंग रास्ता चाहिए।"
+                        )
+                    }
                     submitIppPcl(ipAddress, port, bytes)
                 } else {
                     Socket(ipAddress, port).use { socket ->
@@ -101,7 +162,7 @@ class WifiPrintEngine(private val context: Context) {
                 Log.e(TAG, "Print failed: ${e.message}", e)
                 onDone(false, e.message)
             }
-        }.start()
+        }.apply { name = "AJ-WiFi-Print"; isDaemon = true; start() }
     }
 
     private fun submitIppPcl(host: String, port: Int, document: ByteArray) {
