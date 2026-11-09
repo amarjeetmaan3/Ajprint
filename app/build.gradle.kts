@@ -10,6 +10,8 @@ val releaseKeyPassword = providers.gradleProperty("AJPRINT_KEY_PASSWORD")
     .orElse(providers.environmentVariable("AJPRINT_KEY_PASSWORD")).orNull
 val releaseStoreFile = providers.gradleProperty("AJPRINT_KEYSTORE_PATH")
     .orElse(providers.environmentVariable("AJPRINT_KEYSTORE_PATH")).orElse("app/ajprint.jks").get()
+val hasPersistentSigning = !releaseStorePassword.isNullOrBlank() &&
+    !releaseKeyPassword.isNullOrBlank() && rootProject.file(releaseStoreFile).isFile
 
 android {
     namespace = "com.ajprint.app"
@@ -36,7 +38,9 @@ android {
 
     buildTypes {
         debug {
-            signingConfig = signingConfigs.getByName("release")
+            // Main-branch release builds use the persistent key. Pull requests and
+            // local builds without signing secrets retain Android's normal debug key.
+            if (hasPersistentSigning) signingConfig = signingConfigs.getByName("release")
         }
         release {
             isMinifyEnabled = true
