@@ -12,9 +12,9 @@ import java.net.URL
 
 object UpdateChecker {
     private const val TAG = "AJ_UPDATE"
-    // This manifest belongs in a separate PUBLIC repository. Keep the app source repository private.
+    // Public metadata lives in the shared AJ Updates repository; app source stays private.
     private const val UPDATE_MANIFEST =
-        "https://raw.githubusercontent.com/amarjeetmaan3/Ajprint-updates/main/latest.json"
+        "https://raw.githubusercontent.com/amarjeetmaan3/Ajupdates/main/apps/ajprint.json"
     const val PREFS = "ajprint_update"
     const val KEY_DOWNLOAD_ID = "download_id"
 
@@ -32,23 +32,30 @@ object UpdateChecker {
                 connection = URL(UPDATE_MANIFEST).openConnection() as HttpURLConnection
                 connection.setRequestProperty("Accept", "application/json")
                 connection.setRequestProperty("Cache-Control", "no-cache")
-                connection.connectTimeout = 10000
-                connection.readTimeout = 10000
+                connection.connectTimeout = 15000
+                connection.readTimeout = 15000
                 connection.instanceFollowRedirects = true
                 val responseCode = connection.responseCode
                 if (responseCode !in 200..299) {
-                    throw IOException("Update manifest HTTP $responseCode. Check public updates repository setup.")
+                    throw IOException("Update manifest HTTP $responseCode. Check AJ Updates public manifest.")
                 }
+
                 val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                val appId = json.optString("appId", "")
+                if (appId.isNotBlank() && appId != "ajprint") {
+                    throw IOException("Update manifest appId does not match AJ Print")
+                }
                 val remoteVersionCode = json.optInt("versionCode", 0)
-                val versionName = json.optString("versionName", "")
+                // latestVersion is the shared AJ Updates format; versionName remains supported for older manifests.
+                val versionName = json.optString("latestVersion", json.optString("versionName", ""))
                 val apkUrl = json.optString("apkUrl", "")
                 if (remoteVersionCode <= 0 || versionName.isBlank()) {
-                    throw IOException("Update manifest has invalid versionCode/versionName")
+                    throw IOException("Update manifest has invalid versionCode/latestVersion")
                 }
-                if (!apkUrl.startsWith("https://")) {
-                    throw IOException("Update manifest apkUrl must be HTTPS")
+                if (!apkUrl.startsWith("https://github.com/amarjeetmaan3/Ajupdates/releases/download/")) {
+                    throw IOException("Update manifest apkUrl must point to a public AJ Updates release")
                 }
+
                 if (remoteVersionCode > currentVersionCode) {
                     onResult(UpdateCheckResult(info = UpdateInfo(remoteVersionCode, versionName, apkUrl)))
                 } else {
@@ -64,7 +71,9 @@ object UpdateChecker {
     }
 
     fun downloadAndInstall(context: Context, downloadUrl: String): Long {
-        require(downloadUrl.startsWith("https://")) { "Only HTTPS update URLs are allowed" }
+        require(downloadUrl.startsWith("https://github.com/amarjeetmaan3/Ajupdates/releases/download/")) {
+            "Only public AJ Updates HTTPS release URLs are allowed"
+        }
         val request = DownloadManager.Request(Uri.parse(downloadUrl))
             .setTitle("AJPrint Update")
             .setDescription("नया वर्जन डाउनलोड हो रहा है...")
