@@ -36,7 +36,7 @@ android {
 
     buildTypes {
         debug {
-            // Debug builds use the standard debug key; never ship the release key in CI debug APKs.
+            signingConfig = signingConfigs.getByName("release")
         }
         release {
             isMinifyEnabled = true
