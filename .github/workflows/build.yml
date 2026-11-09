@@ -8,14 +8,14 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout private source repository
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
@@ -23,51 +23,132 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-          cache: gradle
 
-      - name: Prepare Gradle wrapper
+      # AGP 8.3.0 is compatible with Gradle 8.4+.
+      # Pin Gradle to avoid downloading an unexpected wrapper version on every run.
+      - name: Set up Gradle 8.6
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.6"
+
+      - name: Prepare persistent AJPrint signing key
+        if: github.event_name != 'pull_request'
+        shell: bash
+        env:
+          AJPRINT_KEYSTORE_BASE64: ${{ secrets.AJPRINT_KEYSTORE_BASE64 }}
+          AJPRINT_STORE_PASSWORD: ${{ secrets.AJPRINT_STORE_PASSWORD }}
+          AJPRINT_KEY_PASSWORD: ${{ secrets.AJPRINT_KEY_PASSWORD }}
         run: |
-          gradle wrapper
-          chmod +x gradlew
+          set -euo pipefail
+          # Prefer the protected Actions secret if configured; otherwise use the
+          # existing keystore in this PRIVATE repository to preserve the current key.
+          if [ -n "${AJPRINT_KEYSTORE_BASE64:-}" ]; then
+            printf '%s' "$AJPRINT_KEYSTORE_BASE64" | base64 --decode > app/ajprint.jks
+          fi
+          test -s app/ajprint.jks || { echo "AJPrint signing keystore is missing."; exit 1; }
+          test -n "${AJPRINT_STORE_PASSWORD:-}" || { echo "Missing Actions secret AJPRINT_STORE_PASSWORD."; exit 1; }
+          test -n "${AJPRINT_KEY_PASSWORD:-}" || { echo "Missing Actions secret AJPRINT_KEY_PASSWORD."; exit 1; }
+          echo "Persistent signing key is present; secret values are not printed."
 
-      - name: Build universal debug APK
-        run: ./gradlew --no-daemon clean assembleDebug -PVERSION_CODE=${{ github.run_number }}
+      - name: Build signed universal APK
+        shell: bash
+        env:
+          AJPRINT_STORE_PASSWORD: ${{ secrets.AJPRINT_STORE_PASSWORD }}
+          AJPRINT_KEY_PASSWORD: ${{ secrets.AJPRINT_KEY_PASSWORD }}
+          AJPRINT_KEY_ALIAS: ${{ secrets.AJPRINT_KEY_ALIAS }}
+          AJPRINT_KEYSTORE_PATH: app/ajprint.jks
+        run: |
+          set -euo pipefail
+          gradle --no-daemon clean assembleDebug -PVERSION_CODE=${{ github.run_number }}
 
-      - name: Verify APK and 32-bit / 64-bit native ABI support
+      - name: Verify APK and native ABI support
         shell: bash
         run: |
           set -euo pipefail
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           echo "APK size: $(stat -c%s "$APK") bytes"
-          echo "Checking native libraries included in APK..."
           LIBS="$(unzip -Z1 "$APK" | grep -E '^lib/[^/]+/[^/]+\.so$' || true)"
           if [ -z "$LIBS" ]; then
-            echo "PASS: APK contains no bundled native .so libraries; app code is architecture-neutral at APK level."
-            echo "AAB/device test is still needed to confirm actual installation on 32-bit hardware."
+            echo "PASS: no bundled native libraries; APK contains architecture-neutral app code."
           else
             echo "$LIBS"
-            echo "$LIBS" | grep -q '^lib/armeabi-v7a/' || { echo "FAIL: missing 32-bit armeabi-v7a native libraries"; exit 1; }
-            echo "$LIBS" | grep -q '^lib/arm64-v8a/' || { echo "FAIL: missing 64-bit arm64-v8a native libraries"; exit 1; }
-            echo "PASS: both ARM 32-bit and ARM 64-bit native library folders are present."
+            echo "$LIBS" | grep -q '^lib/armeabi-v7a/' || { echo "FAIL: missing 32-bit armeabi-v7a libraries"; exit 1; }
+            echo "$LIBS" | grep -q '^lib/arm64-v8a/' || { echo "FAIL: missing 64-bit arm64-v8a libraries"; exit 1; }
           fi
           unzip -t "$APK" >/dev/null
+          mkdir -p release
+          cp "$APK" release/AJPrint.apk
           echo "PASS: APK archive integrity check."
 
       - name: Upload test APK
         uses: actions/upload-artifact@v4
         with:
           name: AJPrint-Android-Test-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: release/AJPrint.apk
           if-no-files-found: error
           retention-days: 14
 
-      - name: Publish GitHub Release
-        if: github.ref == 'refs/heads/main'
+      - name: Check AJ Updates publishing token
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          AJUPDATES_TOKEN: ${{ secrets.AJUPDATES_TOKEN }}
+        run: |
+          if [ -z "${AJUPDATES_TOKEN:-}" ]; then
+            echo "::error::Add AJUPDATES_TOKEN in AJPrint repository Actions secrets. It needs Contents: Read and write access to the public Ajupdates repository."
+            exit 1
+          fi
+
+      - name: Publish APK to shared public AJ Updates
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ github.run_number }}
+          repository: amarjeetmaan3/Ajupdates
+          token: ${{ secrets.AJUPDATES_TOKEN }}
+          tag_name: ajprint-v1.0.${{ github.run_number }}
           name: AJPrint v1.0.${{ github.run_number }}
-          files: app/build/outputs/apk/debug/app-debug.apk
+          target_commitish: main
+          files: release/AJPrint.apk
+          fail_on_unmatched_files: true
+
+      - name: Publish AJPrint update manifest
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/github-script@v7
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION_CODE: ${{ github.run_number }}
+        with:
+          github-token: ${{ secrets.AJUPDATES_TOKEN }}
+          script: |
+            const owner = "amarjeetmaan3";
+            const repo = "Ajupdates";
+            const path = "apps/ajprint.json";
+            const versionCode = Number(process.env.VERSION_CODE);
+            const versionName = `1.0.${versionCode}`;
+            const tag = `ajprint-v${versionName}`;
+            const manifest = {
+              appId: "ajprint",
+              appName: "AJ Print",
+              latestVersion: versionName,
+              versionName,
+              versionCode,
+              apkUrl: `https://github.com/${owner}/${repo}/releases/download/${tag}/AJPrint.apk`,
+              releaseNotes: `AJ Print ${versionName}. Published from private Ajprint source repository.`
+            };
+
+            let sha;
+            try {
+              const current = await github.rest.repos.getContent({ owner, repo, path, ref: "main" });
+              if (!Array.isArray(current.data) && current.data.type === "file") sha = current.data.sha;
+            } catch (error) {
+              if (error.status !== 404) throw error;
+            }
+
+            await github.rest.repos.createOrUpdateFileContents({
+              owner,
+              repo,
+              path,
+              message: `Publish AJ Print update metadata ${versionName}`,
+              content: Buffer.from(JSON.stringify(manifest, null, 2) + "\n").toString("base64"),
+              branch: "main",
+              ...(sha ? { sha } : {})
+            });
