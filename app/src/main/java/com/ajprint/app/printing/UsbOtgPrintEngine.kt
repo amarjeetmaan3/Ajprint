@@ -73,7 +73,7 @@ class UsbOtgPrintEngine(private val context: Context) {
                 throw IllegalStateException("USB interface claim नहीं हो पाया")
             }
             val deviceId = getDeviceIdString(connection, usbInterface)
-            Log.i(TAG, "USB printer identity: \${deviceId ?: "IEEE-1284 Device ID unavailable"}")
+            Log.i(TAG, "USB printer identity: " + (deviceId ?: "IEEE-1284 Device ID unavailable"))
 
             val commands = deviceId?.let { extractCommands(it) }
             val isThermal = deviceId?.contains("ESC/POS", ignoreCase = true) == true ||
@@ -86,7 +86,7 @@ class UsbOtgPrintEngine(private val context: Context) {
             if (!isThermal && advertisesPclm && !advertisesPcl5) {
                 val model = extractModel(deviceId.orEmpty()) ?: "यह HP/PCLm प्रिंटर"
                 throw UnsupportedOperationException(
-                    "\${model} ने PCLm/PCLmS भाषा बताई है, लेकिन AJ Print का PCLm/PCLmS driver अभी उपलब्ध नहीं है। गलत प्रिंट डेटा भेजने से बचने के लिए job रोक दी गई।"
+                    model + " ने PCLm/PCLmS भाषा बताई है, लेकिन AJ Print का PCLm/PCLmS driver अभी उपलब्ध नहीं है। गलत प्रिंट डेटा भेजने से बचने के लिए job रोक दी गई।"
                 )
             }
 
@@ -99,7 +99,7 @@ class UsbOtgPrintEngine(private val context: Context) {
                     }
                     EscPosHelper.bitmapToPclRaster(bitmap)
                 }
-                Log.d(TAG, "Sending page \${index + 1}/\${bitmaps.size}, bytes=\${data.size}")
+                Log.d(TAG, "Sending page " + (index + 1) + "/" + bitmaps.size + ", bytes=" + data.size)
                 sendInChunks(connection, endpoint, data)
             }
             onDone(true, null)
