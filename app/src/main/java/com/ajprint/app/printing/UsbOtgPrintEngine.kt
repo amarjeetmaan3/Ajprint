@@ -11,6 +11,10 @@ import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
 import android.util.Log
 import com.ajprint.app.utils.EscPosHelper
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.InputStream
 
 class UsbOtgPrintEngine(private val context: Context) {
     companion object {
@@ -30,10 +34,10 @@ class UsbOtgPrintEngine(private val context: Context) {
         } ?: devices.firstOrNull { device -> findPrinterInterface(device) != null }
     }
 
-    fun requestPermissionAndPrint(device: UsbDevice, bitmaps: List<Bitmap>, onDone: (Boolean, String?) -> Unit) {
+    fun requestPermissionAndPrint(device: UsbDevice, bitmaps: List<Bitmap>, duplexMode: DuplexMode = DuplexMode.ONE_SIDED, onDone: (Boolean, String?) -> Unit) {
         val usbManager = context.getSystemService(Context.USB_SERVICE) as UsbManager
         if (usbManager.hasPermission(device)) {
-            printBitmaps(device, bitmaps, onDone)
+            printBitmaps(device, bitmaps, duplexMode, onDone)
             return
         }
         val permissionIntent = PendingIntent.getBroadcast(
@@ -44,7 +48,7 @@ class UsbOtgPrintEngine(private val context: Context) {
         usbManager.requestPermission(device, permissionIntent)
     }
 
-    fun printBitmaps(device: UsbDevice, bitmaps: List<Bitmap>, onDone: (Boolean, String?) -> Unit) {
+    fun printBitmaps(device: UsbDevice, bitmaps: List<Bitmap>, duplexMode: DuplexMode = DuplexMode.ONE_SIDED, onDone: (Boolean, String?) -> Unit) {
         val usbManager = context.getSystemService(Context.USB_SERVICE) as UsbManager
         val usbInterface = findPrinterInterface(device)
         if (usbInterface == null) {
@@ -79,28 +83,40 @@ class UsbOtgPrintEngine(private val context: Context) {
             val isThermal = deviceId?.contains("ESC/POS", ignoreCase = true) == true ||
                 deviceId?.contains("POS", ignoreCase = true) == true
             val advertisesPclm = commands?.any { it.equals("PCLm", true) || it.equals("PCLmS", true) } == true
-            val advertisesPcl5 = commands?.any { it.equals("PCL5", true) || it.equals("PCL", true) } == true
+            val knownM126a = device.productName?.contains("M126a", ignoreCase = true) == true ||
+                extractModel(deviceId.orEmpty())?.contains("M126a", ignoreCase = true) == true
+            val usePclm = !isThermal && (advertisesPclm || knownM126a)
 
-            // The current raster encoder emits legacy PCL5 raster commands. PCLm/PCLmS
-            // is a different print data format; sending PCL5 and reporting success is unsafe.
-            if (!isThermal && advertisesPclm && !advertisesPcl5) {
-                val model = extractModel(deviceId.orEmpty()) ?: "यह HP/PCLm प्रिंटर"
-                throw UnsupportedOperationException(
-                    model + " ने PCLm/PCLmS भाषा बताई है, लेकिन AJ Print का PCLm/PCLmS driver अभी उपलब्ध नहीं है। गलत प्रिंट डेटा भेजने से बचने के लिए job रोक दी गई।"
-                )
-            }
-
-            bitmaps.forEachIndexed { index, bitmap ->
-                val data = if (isThermal) {
-                    EscPosHelper.initPrinter() + EscPosHelper.bitmapToEscPosRaster(bitmap) + EscPosHelper.cutPaper()
-                } else {
-                    if (advertisesPclm) {
-                        throw UnsupportedOperationException("Printer PCLm/PCLmS advertise करता है; मौजूदा PCL5 raster encoder compatible नहीं है।")
-                    }
-                    EscPosHelper.bitmapToPclRaster(bitmap)
+            if (usePclm) {
+                if (duplexMode != DuplexMode.ONE_SIDED) {
+                    throw UnsupportedOperationException(
+                        "HP M126a के लिए अभी PCLm simplex printing उपलब्ध है। Duplex विकल्प इस printer पर लागू नहीं किया गया।"
+                    )
                 }
-                Log.d(TAG, "Sending page " + (index + 1) + "/" + bitmaps.size + ", bytes=" + data.size)
-                sendInChunks(connection, endpoint, data)
+                val pclmFile = File.createTempFile("ajprint-", ".pclm", context.cacheDir)
+                try {
+                    FileOutputStream(pclmFile).use { output ->
+                        PclmBitmapEncoder.write(bitmaps, output)
+                    }
+                    Log.i(TAG, "Sending PCLm document, pages=" + bitmaps.size + ", bytes=" + pclmFile.length())
+                    FileInputStream(pclmFile).use { input ->
+                        sendInChunks(connection, endpoint, input)
+                    }
+                } finally {
+                    if (pclmFile.exists() && !pclmFile.delete()) {
+                        Log.w(TAG, "Could not remove temporary PCLm file")
+                    }
+                }
+            } else {
+                bitmaps.forEachIndexed { index, bitmap ->
+                    val data = if (isThermal) {
+                        EscPosHelper.initPrinter() + EscPosHelper.bitmapToEscPosRaster(bitmap) + EscPosHelper.cutPaper()
+                    } else {
+                        EscPosHelper.bitmapToPclRaster(bitmap)
+                    }
+                    Log.d(TAG, "Sending page " + (index + 1) + "/" + bitmaps.size + ", bytes=" + data.size)
+                    sendInChunks(connection, endpoint, data)
+                }
             }
             onDone(true, null)
         } catch (e: Exception) {
@@ -123,6 +139,20 @@ class UsbOtgPrintEngine(private val context: Context) {
         }
         return withBulkOut.firstOrNull { it.interfaceClass == USB_PRINTER_CLASS }
             ?: withBulkOut.firstOrNull()
+    }
+
+    private fun sendInChunks(connection: UsbDeviceConnection, endpoint: android.hardware.usb.UsbEndpoint, input: InputStream) {
+        val buffer = ByteArray(CHUNK_SIZE)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            var offset = 0
+            while (offset < count) {
+                val sent = connection.bulkTransfer(endpoint, buffer, offset, count - offset, 10000)
+                if (sent <= 0) throw IllegalStateException("USB transfer failed while streaming PCLm at offset " + offset)
+                offset += sent
+            }
+        }
     }
 
     private fun sendInChunks(connection: UsbDeviceConnection, endpoint: android.hardware.usb.UsbEndpoint, data: ByteArray) {
