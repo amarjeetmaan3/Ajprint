@@ -41,6 +41,7 @@ class PrintPreviewActivity : BaseActivity() {
 
     private var pendingBitmaps: List<Bitmap>? = null
     private var pendingUsbDevice: UsbDevice? = null
+    private var pendingDuplexMode: DuplexMode = DuplexMode.ONE_SIDED
 
     private val printerSelectLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -75,7 +76,7 @@ class PrintPreviewActivity : BaseActivity() {
             val bitmaps = pendingBitmaps
             if (granted && device != null && bitmaps != null) {
                 UsbOtgPrintEngine(this@PrintPreviewActivity)
-                    .printBitmaps(device, bitmaps) { success, error -> showResult(success, error) }
+                    .printBitmaps(device, bitmaps, pendingDuplexMode) { success, error -> showResult(success, error) }
             } else {
                 Toast.makeText(this@PrintPreviewActivity, "USB परमिशन नहीं मिली", Toast.LENGTH_SHORT).show()
             }
@@ -395,11 +396,12 @@ class PrintPreviewActivity : BaseActivity() {
                 }
                 val usbManager = getSystemService(Context.USB_SERVICE) as UsbManager
                 if (usbManager.hasPermission(device)) {
-                    UsbOtgPrintEngine(this).printBitmaps(device, bitmaps) { success, error -> showResult(success, error) }
+                    UsbOtgPrintEngine(this).printBitmaps(device, bitmaps, settings.duplexMode) { success, error -> showResult(success, error) }
                 } else {
                     pendingUsbDevice = device
                     pendingBitmaps = bitmaps
-                    UsbOtgPrintEngine(this).requestPermissionAndPrint(device, bitmaps) { _, _ -> }
+                    pendingDuplexMode = settings.duplexMode
+                    UsbOtgPrintEngine(this).requestPermissionAndPrint(device, bitmaps, settings.duplexMode) { _, _ -> }
                 }
             }
             "WIFI" -> {

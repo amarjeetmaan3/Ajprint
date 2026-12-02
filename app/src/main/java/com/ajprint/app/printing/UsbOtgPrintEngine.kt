@@ -11,23 +11,33 @@ import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
 import android.util.Log
 import com.ajprint.app.utils.EscPosHelper
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.InputStream
 
 class UsbOtgPrintEngine(private val context: Context) {
     companion object {
         private const val TAG = "AJ_OTG"
         private const val ACTION_USB_PERMISSION = "com.ajprint.app.USB_PERMISSION"
         private const val CHUNK_SIZE = 4096
+        private const val USB_PRINTER_CLASS = 7
     }
 
     fun findPrinterDevice(): UsbDevice? {
         val usbManager = context.getSystemService(Context.USB_SERVICE) as UsbManager
-        return usbManager.deviceList.values.find { device -> findPrinterInterface(device) != null }
+        val devices = usbManager.deviceList.values
+        // Prefer the USB Printer Class interface. Keep the bulk-OUT fallback for
+        // vendor-specific printers, but do not let it outrank a standards-class printer.
+        return devices.firstOrNull { device ->
+            (0 until device.interfaceCount).any { device.getInterface(it).interfaceClass == USB_PRINTER_CLASS }
+        } ?: devices.firstOrNull { device -> findPrinterInterface(device) != null }
     }
 
-    fun requestPermissionAndPrint(device: UsbDevice, bitmaps: List<Bitmap>, onDone: (Boolean, String?) -> Unit) {
+    fun requestPermissionAndPrint(device: UsbDevice, bitmaps: List<Bitmap>, duplexMode: DuplexMode = DuplexMode.ONE_SIDED, onDone: (Boolean, String?) -> Unit) {
         val usbManager = context.getSystemService(Context.USB_SERVICE) as UsbManager
         if (usbManager.hasPermission(device)) {
-            printBitmaps(device, bitmaps, onDone)
+            printBitmaps(device, bitmaps, duplexMode, onDone)
             return
         }
         val permissionIntent = PendingIntent.getBroadcast(
@@ -38,7 +48,7 @@ class UsbOtgPrintEngine(private val context: Context) {
         usbManager.requestPermission(device, permissionIntent)
     }
 
-    fun printBitmaps(device: UsbDevice, bitmaps: List<Bitmap>, onDone: (Boolean, String?) -> Unit) {
+    fun printBitmaps(device: UsbDevice, bitmaps: List<Bitmap>, duplexMode: DuplexMode = DuplexMode.ONE_SIDED, onDone: (Boolean, String?) -> Unit) {
         val usbManager = context.getSystemService(Context.USB_SERVICE) as UsbManager
         val usbInterface = findPrinterInterface(device)
         if (usbInterface == null) {
@@ -67,17 +77,46 @@ class UsbOtgPrintEngine(private val context: Context) {
                 throw IllegalStateException("USB interface claim नहीं हो पाया")
             }
             val deviceId = getDeviceIdString(connection, usbInterface)
-            Log.d(TAG, "Printer Device ID: $deviceId")
+            Log.i(TAG, "USB printer identity: " + (deviceId ?: "IEEE-1284 Device ID unavailable"))
+
+            val commands = deviceId?.let { extractCommands(it) }
             val isThermal = deviceId?.contains("ESC/POS", ignoreCase = true) == true ||
                 deviceId?.contains("POS", ignoreCase = true) == true
+            val advertisesPclm = commands?.any { it.equals("PCLm", true) || it.equals("PCLmS", true) } == true
+            val knownM126a = device.productName?.contains("M126a", ignoreCase = true) == true ||
+                extractModel(deviceId.orEmpty())?.contains("M126a", ignoreCase = true) == true
+            val usePclm = !isThermal && (advertisesPclm || knownM126a)
 
-            bitmaps.forEach { bitmap ->
-                val data = if (isThermal) {
-                    EscPosHelper.initPrinter() + EscPosHelper.bitmapToEscPosRaster(bitmap) + EscPosHelper.cutPaper()
-                } else {
-                    EscPosHelper.bitmapToPclRaster(bitmap)
+            if (usePclm) {
+                if (duplexMode != DuplexMode.ONE_SIDED) {
+                    throw UnsupportedOperationException(
+                        "HP M126a के लिए अभी PCLm simplex printing उपलब्ध है। Duplex विकल्प इस printer पर लागू नहीं किया गया।"
+                    )
                 }
-                sendInChunks(connection, endpoint, data)
+                val pclmFile = File.createTempFile("ajprint-", ".pclm", context.cacheDir)
+                try {
+                    FileOutputStream(pclmFile).use { output ->
+                        PclmBitmapEncoder.write(bitmaps, output)
+                    }
+                    Log.i(TAG, "Sending PCLm document, pages=" + bitmaps.size + ", bytes=" + pclmFile.length())
+                    FileInputStream(pclmFile).use { input ->
+                        sendInChunks(connection, endpoint, input)
+                    }
+                } finally {
+                    if (pclmFile.exists() && !pclmFile.delete()) {
+                        Log.w(TAG, "Could not remove temporary PCLm file")
+                    }
+                }
+            } else {
+                bitmaps.forEachIndexed { index, bitmap ->
+                    val data = if (isThermal) {
+                        EscPosHelper.initPrinter() + EscPosHelper.bitmapToEscPosRaster(bitmap) + EscPosHelper.cutPaper()
+                    } else {
+                        EscPosHelper.bitmapToPclRaster(bitmap)
+                    }
+                    Log.d(TAG, "Sending page " + (index + 1) + "/" + bitmaps.size + ", bytes=" + data.size)
+                    sendInChunks(connection, endpoint, data)
+                }
             }
             onDone(true, null)
         } catch (e: Exception) {
@@ -91,14 +130,28 @@ class UsbOtgPrintEngine(private val context: Context) {
 
     private fun findPrinterInterface(device: UsbDevice): UsbInterface? {
         val interfaces = (0 until device.interfaceCount).map { device.getInterface(it) }
-        return interfaces.firstOrNull { usbInterface ->
-            (usbInterface.interfaceClass == UsbConstants.USB_CLASS_PRINTER ||
-                (0 until usbInterface.endpointCount).any { usbInterface.getEndpoint(it).type == UsbConstants.USB_ENDPOINT_XFER_BULK }) &&
-                (0 until usbInterface.endpointCount).any {
-                    val endpoint = usbInterface.getEndpoint(it)
-                    endpoint.direction == UsbConstants.USB_DIR_OUT &&
-                        endpoint.type == UsbConstants.USB_ENDPOINT_XFER_BULK
-                }
+        val withBulkOut = interfaces.filter { usbInterface ->
+            (0 until usbInterface.endpointCount).any {
+                val endpoint = usbInterface.getEndpoint(it)
+                endpoint.direction == UsbConstants.USB_DIR_OUT &&
+                    endpoint.type == UsbConstants.USB_ENDPOINT_XFER_BULK
+            }
+        }
+        return withBulkOut.firstOrNull { it.interfaceClass == USB_PRINTER_CLASS }
+            ?: withBulkOut.firstOrNull()
+    }
+
+    private fun sendInChunks(connection: UsbDeviceConnection, endpoint: android.hardware.usb.UsbEndpoint, input: InputStream) {
+        val buffer = ByteArray(CHUNK_SIZE)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            var offset = 0
+            while (offset < count) {
+                val sent = connection.bulkTransfer(endpoint, buffer, offset, count - offset, 10000)
+                if (sent <= 0) throw IllegalStateException("USB transfer failed while streaming PCLm at offset " + offset)
+                offset += sent
+            }
         }
     }
 
@@ -114,13 +167,30 @@ class UsbOtgPrintEngine(private val context: Context) {
     }
 
     private fun getDeviceIdString(connection: UsbDeviceConnection, usbInterface: UsbInterface): String? {
-        val buffer = ByteArray(256)
+        val buffer = ByteArray(1024)
         val result = connection.controlTransfer(
             0xA1, 0, 0, usbInterface.id, buffer, buffer.size, 5000
         )
         if (result <= 2) return null
-        val strLen = ((buffer[0].toInt() and 0xFF) shl 8) or (buffer[1].toInt() and 0xFF)
-        val len = minOf(strLen, result - 2, buffer.size - 2)
-        return String(buffer, 2, len, Charsets.US_ASCII)
+        val declaredLength = ((buffer[0].toInt() and 0xFF) shl 8) or (buffer[1].toInt() and 0xFF)
+        if (declaredLength < 2) return null
+        // IEEE-1284 length includes the two-byte length field itself.
+        val payloadLength = minOf(declaredLength - 2, result - 2, buffer.size - 2)
+        if (payloadLength <= 0) return null
+        return String(buffer, 2, payloadLength, Charsets.US_ASCII).trim().takeIf { it.isNotEmpty() }
+    }
+
+    private fun extractCommands(deviceId: String): List<String> {
+        val value = Regex("CMD:([^;]+)", RegexOption.IGNORE_CASE)
+            .find(deviceId)?.groupValues?.getOrNull(1) ?: return emptyList()
+        return value.split(',', ':').map { it.trim() }.filter { it.isNotEmpty() }
+    }
+
+    private fun extractModel(deviceId: String): String? {
+        val manufacturer = Regex("(?:^|;)MFG:([^;]+)", RegexOption.IGNORE_CASE)
+            .find(deviceId)?.groupValues?.getOrNull(1)?.trim()
+        val model = Regex("(?:^|;)MDL:([^;]+)", RegexOption.IGNORE_CASE)
+            .find(deviceId)?.groupValues?.getOrNull(1)?.trim()
+        return listOfNotNull(manufacturer, model).joinToString(" ").takeIf { it.isNotBlank() }
     }
 }

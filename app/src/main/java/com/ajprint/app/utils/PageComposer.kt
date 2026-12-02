@@ -25,16 +25,22 @@ object PageComposer {
         val marginPx = marginPixels(settings.margin, canvasW)
         val usableW = canvasW - marginPx * 2
         val usableH = canvasH - marginPx * 2
-
         val scaled = applyScaling(rotated, settings.pageScaling, settings.customScalePercent, usableW, usableH)
 
         val output = Bitmap.createBitmap(canvasW, canvasH, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(output)
-        canvas.drawColor(Color.WHITE)
-
-        val (x, y) = positionOffset(settings.position, canvasW, canvasH, scaled.width, scaled.height, marginPx)
-        canvas.drawBitmap(scaled, x, y, null)
-        return output
+        try {
+            val canvas = Canvas(output)
+            canvas.drawColor(Color.WHITE)
+            val (x, y) = positionOffset(settings.position, canvasW, canvasH, scaled.width, scaled.height, marginPx)
+            canvas.drawBitmap(scaled, x, y, null)
+            return output
+        } catch (e: Exception) {
+            output.recycle()
+            throw e
+        } finally {
+            if (scaled !== source && !scaled.isRecycled) scaled.recycle()
+            if (rotated !== source && rotated !== scaled && !rotated.isRecycled) rotated.recycle()
+        }
     }
 
     private fun applyOrientation(bitmap: Bitmap, orientation: Orientation): Bitmap {
