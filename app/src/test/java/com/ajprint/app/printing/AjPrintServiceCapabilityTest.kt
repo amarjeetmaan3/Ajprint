@@ -12,10 +12,12 @@ class AjPrintServiceCapabilityTest {
         assertTrue(AjPrintService.supportsPcl5("PCL,POSTSCRIPT"))
     }
 
-    @Test fun rejectsPclXlAndUnknownOrEmptyCapabilities() {
+    @Test fun rejectsPclXlOnlyAndUnknownOrEmptyCapabilities() {
         assertFalse(AjPrintService.supportsPcl5("PCLXL"))
         assertFalse(AjPrintService.supportsPcl5("PCL XL"))
         assertFalse(AjPrintService.supportsPcl5("PCL-XL"))
+        assertTrue(AjPrintService.supportsPcl5("PCL5,PCLXL"))
+        assertTrue(AjPrintService.supportsPcl5("PCL XL;PCL5C"))
         assertFalse(AjPrintService.supportsPcl5("POSTSCRIPT"))
         assertFalse(AjPrintService.supportsPcl5(""))
         assertFalse(AjPrintService.supportsPcl5("   "))
