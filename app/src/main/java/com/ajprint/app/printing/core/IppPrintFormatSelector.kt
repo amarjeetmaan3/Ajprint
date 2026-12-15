@@ -1,0 +1,24 @@
+package com.ajprint.app.printing.core
+
+/**
+ * Safe IPP format negotiation for the encoders AJ Print currently implements.
+ * An advertised PCL XL, PostScript, PWG Raster or URF MIME is never treated as
+ * PCL 5; those formats require their own encoder before they can be selected.
+ */
+object IppPrintFormatSelector {
+    fun select(
+        capabilities: PrinterCapabilityProfile,
+        pageCount: Int
+    ): PrintFormat? {
+        if (pageCount <= 0) return null
+        val preference = buildList {
+            add(PrintFormat.PCL5)
+            add(PrintFormat.PDF)
+            if (pageCount == 1) {
+                add(PrintFormat.JPEG)
+                add(PrintFormat.PNG)
+            }
+        }
+        return preference.firstOrNull { capabilities.advertises(it) }
+    }
+}
