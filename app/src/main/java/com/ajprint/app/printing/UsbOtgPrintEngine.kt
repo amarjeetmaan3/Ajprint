@@ -84,8 +84,9 @@ class UsbOtgPrintEngine(private val context: Context) {
                 else -> ""
             }
             val isThermal = commandSet.contains("ESC/POS") || commandSet.contains("POS")
-            if (commandSet.contains("PCLXL") || commandSet.contains("PCL XL")) {
-                throw IllegalStateException("यह USB प्रिंटर PCL XL बताता है; AJ Print में अभी PCL XL encoder उपलब्ध नहीं है")
+            val advertisesPclXl = commandSet.contains("PCLXL") || commandSet.contains("PCL XL")
+            if (advertisesPclXl && !PrinterLanguageDetector.supportsPcl5(commandSet)) {
+                throw IllegalStateException("यह USB प्रिंटर केवल PCL XL बताता है; AJ Print में अभी PCL XL encoder उपलब्ध नहीं है")
             }
             if (isThermal) {
                 bitmaps.forEach { bitmap ->
