@@ -12,7 +12,8 @@ object PrinterPrefs {
         ip: String,
         port: Int,
         transport: String = "AUTO",
-        resource: String = "/ipp/print"
+        resource: String = "/ipp/print",
+        pdlLanguage: String? = null
     ) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("type", "WIFI")
@@ -21,6 +22,7 @@ object PrinterPrefs {
             .putInt("port", port)
             .putString("transport", transport)
             .putString("resource", resource)
+            .putString("pdl_language", pdlLanguage)
             .remove("bt_address")
             .apply()
     }
@@ -34,6 +36,7 @@ object PrinterPrefs {
             .remove("port")
             .remove("transport")
             .remove("resource")
+            .remove("pdl_language")
             .apply()
     }
 
@@ -63,6 +66,9 @@ object PrinterPrefs {
 
     fun getResource(context: Context): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("resource", "/ipp/print") ?: "/ipp/print"
+
+    fun getPdlLanguage(context: Context): String? =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("pdl_language", null)
 
     fun getBluetoothAddress(context: Context): String? =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("bt_address", null)
