@@ -201,6 +201,36 @@ class PrinterSelectActivity : BaseActivity() {
     }
 
     private fun returnSelection(option: PrinterOption) {
+        if (option is PrinterOption.Wifi &&
+            (option.printer.transport == PrinterTransport.RAW_PDL || option.printer.transport == PrinterTransport.LPD) &&
+            option.printer.pdlLanguage.isNullOrBlank()
+        ) {
+            val languages = arrayOf("PCL 5", "ESC/POS", "ZPL II", "EPL / EPL2", "TSPL / TSPL2", "CPCL", "Epson ESC/P", "IBM ProPrinter", "HP-GL/2")
+            val spinner = Spinner(this).apply {
+                adapter = ArrayAdapter(this@PrinterSelectActivity, android.R.layout.simple_spinner_dropdown_item, languages)
+            }
+            AlertDialog.Builder(this)
+                .setTitle("Printer Language चुनें")
+                .setMessage("RAW/LPD प्रिंटर को सही format भेजने के लिए उसकी वास्तविक command language चुनें। गलत विकल्प से प्रिंट नहीं होगा या गलत आउटपुट आ सकता है।")
+                .setView(spinner)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Continue") { _, _ ->
+                    val selected = when (spinner.selectedItemPosition) {
+                        0 -> "PCL5"
+                        1 -> "ESC/POS"
+                        2 -> "ZPL II"
+                        3 -> "EPL2"
+                        4 -> "TSPL2"
+                        5 -> "CPCL"
+                        6 -> "ESC/P"
+                        7 -> "IBM ProPrinter"
+                        else -> "HP-GL/2"
+                    }
+                    returnSelection(PrinterOption.Wifi(option.printer.copy(pdlLanguage = selected)))
+                }
+                .show()
+            return
+        }
         val resultIntent = Intent()
         when (option) {
             is PrinterOption.Usb -> resultIntent.putExtra("PRINTER_TYPE", "USB")
@@ -211,6 +241,7 @@ class PrinterSelectActivity : BaseActivity() {
                 resultIntent.putExtra("PRINTER_NAME", option.printer.name)
                 resultIntent.putExtra("PRINTER_TRANSPORT", option.printer.transport.name)
                 resultIntent.putExtra("PRINTER_RESOURCE", option.printer.resource)
+                resultIntent.putExtra("PRINTER_PDL_LANGUAGE", option.printer.pdlLanguage)
                 resultIntent.putExtra("PRINTER_MODEL", option.printer.capabilities?.makeAndModel)
                 resultIntent.putExtra("PRINTER_COLOR_SUPPORTED", option.printer.capabilities?.colorSupported ?: false)
                 resultIntent.putExtra("PRINTER_DUPLEX_SUPPORTED", option.printer.capabilities?.duplexSupported ?: false)
