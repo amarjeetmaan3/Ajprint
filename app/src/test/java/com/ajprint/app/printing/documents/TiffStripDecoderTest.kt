@@ -19,6 +19,13 @@ class TiffStripDecoderTest {
         assertArrayEquals("AB".toByteArray(), TiffStripDecoder.decode(5, encoded, 2))
     }
 
+    @Test fun handlesTiffLzwNineToTenBitWidthTransition() {
+        val codes = (0..255).toList()
+        val widths = codes.indices.map { if (it <= 254) 9 else 10 } + 10
+        val encoded = packVariable(codes + 257, widths)
+        assertArrayEquals(ByteArray(256) { it.toByte() }, TiffStripDecoder.decode(5, encoded, 256))
+    }
+
     @Test fun decodesTiffLzwKwKwKCase() {
         val encoded = pack9(256, 65, 258, 257)
         assertArrayEquals("AAA".toByteArray(), TiffStripDecoder.decode(5, encoded, 3))
@@ -37,6 +44,15 @@ class TiffStripDecoderTest {
     @Test(expected = UnsupportedPrintFormatException::class)
     fun rejectsPackBitsOutputOverrun() {
         TiffStripDecoder.decode(32773, byteArrayOf(0xFE.toByte(), 9), 2)
+    }
+
+    private fun packVariable(codes: List<Int>, widths: List<Int>): ByteArray {
+        val bits = StringBuilder()
+        codes.forEachIndexed { index, code -> bits.append(code.toString(2).padStart(widths[index], '0')) }
+        while (bits.length % 8 != 0) bits.append('0')
+        return ByteArray(bits.length / 8) { index ->
+            bits.substring(index * 8, index * 8 + 8).toInt(2).toByte()
+        }
     }
 
     private fun pack9(vararg codes: Int): ByteArray {
