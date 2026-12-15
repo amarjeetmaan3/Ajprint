@@ -24,10 +24,10 @@ class UsbOtgPrintEngine(private val context: Context) {
         return usbManager.deviceList.values.find { device -> findPrinterInterface(device) != null }
     }
 
-    fun requestPermissionAndPrint(device: UsbDevice, bitmaps: List<Bitmap>, onDone: (Boolean, String?) -> Unit) {
+    fun requestPermissionAndPrint(device: UsbDevice, bitmaps: List<Bitmap>, settings: PrintJobSettings = PrintJobSettings(), onDone: (Boolean, String?) -> Unit) {
         val usbManager = context.getSystemService(Context.USB_SERVICE) as UsbManager
         if (usbManager.hasPermission(device)) {
-            printBitmaps(device, bitmaps, onDone)
+            printBitmaps(device, bitmaps, settings, onDone)
             return
         }
         val permissionIntent = PendingIntent.getBroadcast(
@@ -38,7 +38,7 @@ class UsbOtgPrintEngine(private val context: Context) {
         usbManager.requestPermission(device, permissionIntent)
     }
 
-    fun printBitmaps(device: UsbDevice, bitmaps: List<Bitmap>, onDone: (Boolean, String?) -> Unit) {
+    fun printBitmaps(device: UsbDevice, bitmaps: List<Bitmap>, settings: PrintJobSettings = PrintJobSettings(), onDone: (Boolean, String?) -> Unit) {
         val usbManager = context.getSystemService(Context.USB_SERVICE) as UsbManager
         val usbInterface = findPrinterInterface(device)
         if (usbInterface == null) {
@@ -79,12 +79,12 @@ class UsbOtgPrintEngine(private val context: Context) {
             bitmaps.forEach { bitmap ->
                 val data = if (isThermal) {
                     EscPosHelper.initPrinter() +
-                        EscPosHelper.bitmapToEscPosRaster(bitmap, maxWidthDots = 576) +
+                        EscPosHelper.bitmapToEscPosRaster(bitmap, maxWidthDots = settings.thermalWidthDots, threshold = settings.rasterThreshold, dither = settings.rasterDithering) +
                         byteArrayOf(0x0A) + EscPosHelper.cutPaper()
                 } else {
                     // USB printer-class devices without a readable IEEE-1284 ID retain
                     // the existing PCL 5 fallback for compatibility.
-                    EscPosHelper.bitmapToPclRaster(bitmap, dpi = 150, maxWidthDots = 4096)
+                    EscPosHelper.bitmapToPclRaster(bitmap, dpi = settings.targetDpi, maxWidthDots = 4096, threshold = settings.rasterThreshold, dither = settings.rasterDithering)
                 }
                 sendInChunks(connection, endpoint, data)
             }

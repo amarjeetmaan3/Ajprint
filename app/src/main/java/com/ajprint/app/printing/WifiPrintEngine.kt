@@ -205,20 +205,20 @@ class WifiPrintEngine(private val context: Context) {
                         } ?: throw IllegalStateException("चुना गया प्रिंट फॉर्मेट अब उपलब्ध नहीं है")
                         when (selectedFormat) {
                             PrintFormat.PCL5 -> submitIppDocument(
-                                ipAddress, port, resource, bytes, advertisedMime, secure
+                                ipAddress, port, resource, bytes, advertisedMime, secure, settings
                             )
                             PrintFormat.PDF -> submitIppDocument(
-                                ipAddress, port, resource, createPdfDocument(bitmaps, isColor), advertisedMime, secure
+                                ipAddress, port, resource, createPdfDocument(bitmaps, isColor), advertisedMime, secure, settings
                             )
                             PrintFormat.JPEG -> submitIppDocument(
                                 ipAddress, port, resource,
                                 encodeBitmap(bitmaps.single(), Bitmap.CompressFormat.JPEG, isColor),
-                                advertisedMime, secure
+                                advertisedMime, secure, settings
                             )
                             PrintFormat.PNG -> submitIppDocument(
                                 ipAddress, port, resource,
                                 encodeBitmap(bitmaps.single(), Bitmap.CompressFormat.PNG, isColor),
-                                advertisedMime, secure
+                                advertisedMime, secure, settings
                             )
                             PrintFormat.URF -> {
                                 val source = com.ajprint.app.printing.encoders.BitmapListDocumentSource(bitmaps)
@@ -234,7 +234,7 @@ class WifiPrintEngine(private val context: Context) {
                                         ),
                                         payload
                                     )
-                                    submitIppDocument(ipAddress, port, resource, payload.toByteArray(), advertisedMime, secure)
+                                    submitIppDocument(ipAddress, port, resource, payload.toByteArray(), advertisedMime, secure, settings)
                                 } finally { source.close() }
                             }
                             PrintFormat.PWG_RASTER -> {
@@ -252,7 +252,7 @@ class WifiPrintEngine(private val context: Context) {
                                         ),
                                         payload
                                     )
-                                    submitIppDocument(ipAddress, port, resource, payload.toByteArray(), advertisedMime, secure)
+                                    submitIppDocument(ipAddress, port, resource, payload.toByteArray(), advertisedMime, secure, settings)
                                 } finally { source.close() }
                             }
                             PrintFormat.POSTSCRIPT -> {
@@ -266,7 +266,7 @@ class WifiPrintEngine(private val context: Context) {
                                         com.ajprint.app.printing.core.RenderTarget(settings.targetDpi, settings.targetDpi, com.ajprint.app.printing.core.PrintColorMode.GRAYSCALE),
                                         payload
                                     )
-                                    submitIppDocument(ipAddress, port, resource, payload.toByteArray(), advertisedMime, secure)
+                                    submitIppDocument(ipAddress, port, resource, payload.toByteArray(), advertisedMime, secure, settings)
                                 } finally { source.close() }
                             }
                             else -> throw IllegalStateException(
@@ -294,10 +294,11 @@ class WifiPrintEngine(private val context: Context) {
         resource: String,
         document: ByteArray,
         documentFormat: String,
-        secure: Boolean
+        secure: Boolean,
+        settings: PrintJobSettings
     ) {
         val path = "/" + resource.trimStart('/')
-        val ipp = buildPrintJobRequest(host, port, path, document, documentFormat, secure)
+        val ipp = buildPrintJobRequest(host, port, path, document, documentFormat, secure, settings)
         val scheme = if (secure) "https" else "http"
         val connection = URL("$scheme://$host:$port$path").openConnection() as HttpURLConnection
         try {
@@ -403,13 +404,20 @@ class WifiPrintEngine(private val context: Context) {
         }
     }
 
+    private fun intAttr(data: DataOutputStream, tag: Int, name: String, value: Int) {
+        val nameBytes = name.toByteArray(Charsets.UTF_8)
+        data.writeByte(tag); data.writeShort(nameBytes.size); data.write(nameBytes)
+        data.writeShort(4); data.writeInt(value)
+    }
+
     private fun buildPrintJobRequest(
         host: String,
         port: Int,
         resource: String,
         document: ByteArray,
         documentFormat: String,
-        secure: Boolean
+        secure: Boolean,
+        settings: PrintJobSettings
     ): ByteArray {
         val attrs = ByteArrayOutputStream()
         val data = DataOutputStream(attrs)
@@ -428,6 +436,28 @@ class WifiPrintEngine(private val context: Context) {
         attr(0x45, "printer-uri", "${if (secure) "ipps" else "ipp"}://$host:$port$resource")
         attr(0x42, "requesting-user-name", "AJPrint")
         attr(0x49, "document-format", documentFormat)
+        if (settings.duplexMode == DuplexMode.BOTH_SIDES) attr(0x44, "sides", "two-sided-long-edge")
+        when (settings.orientation) {
+            Orientation.PORTRAIT -> intAttr(data, 0x23, "orientation-requested", 3)
+            Orientation.LANDSCAPE -> intAttr(data, 0x23, "orientation-requested", 4)
+            Orientation.AUTO -> Unit
+        }
+        val media = when (settings.paperSize.trim().lowercase()) {
+            "a4" -> "iso_a4_210x297mm"
+            "letter" -> "na_letter_8.5x11in"
+            "legal" -> "na_legal_8.5x14in"
+            "4x6" -> "oe_photo-4x6in"
+            else -> null
+        }
+        if (media != null) attr(0x44, "media", media)
+        val resolution = ByteArrayOutputStream().also { bytes ->
+            val out = DataOutputStream(bytes)
+            out.writeInt(settings.targetDpi); out.writeInt(settings.targetDpi); out.writeByte(3)
+        }.toByteArray()
+        data.writeByte(0x32)
+        val resolutionName = "printer-resolution".toByteArray(Charsets.UTF_8)
+        data.writeShort(resolutionName.size); data.write(resolutionName)
+        data.writeShort(resolution.size); data.write(resolution)
         data.writeByte(0x03)
         data.write(document)
         return attrs.toByteArray()

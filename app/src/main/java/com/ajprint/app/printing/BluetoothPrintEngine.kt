@@ -22,10 +22,9 @@ import java.util.UUID
 class BluetoothPrintEngine(private val context: Context) {
     companion object {
         val SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
-        private const val MAX_THERMAL_WIDTH = 576
     }
 
-    fun printBitmaps(device: BluetoothDevice, bitmaps: List<Bitmap>, onDone: (Boolean, String?) -> Unit) {
+    fun printBitmaps(device: BluetoothDevice, bitmaps: List<Bitmap>, settings: PrintJobSettings = PrintJobSettings(), onDone: (Boolean, String?) -> Unit) {
         Thread {
             var socket: BluetoothSocket? = null
             try {
@@ -39,9 +38,9 @@ class BluetoothPrintEngine(private val context: Context) {
                 val output = socket.outputStream
                 output.write(EscPosHelper.initPrinter())
                 bitmaps.forEach { source ->
-                    val bitmap = fitThermalWidth(source)
+                    val bitmap = fitThermalWidth(source, settings.thermalWidthDots)
                     try {
-                        output.write(EscPosHelper.bitmapToEscPosRaster(bitmap, maxWidthDots = MAX_THERMAL_WIDTH))
+                        output.write(EscPosHelper.bitmapToEscPosRaster(bitmap, maxWidthDots = settings.thermalWidthDots, threshold = settings.rasterThreshold, dither = settings.rasterDithering))
                         output.write(byteArrayOf(0x0A))
                     } finally {
                         if (bitmap !== source && !bitmap.isRecycled) bitmap.recycle()
@@ -57,9 +56,10 @@ class BluetoothPrintEngine(private val context: Context) {
         }.apply { name = "AJ-Bluetooth-Print"; isDaemon = true; start() }
     }
 
-    private fun fitThermalWidth(source: Bitmap): Bitmap {
-        if (source.width <= MAX_THERMAL_WIDTH) return source
-        val targetHeight = (source.height.toDouble() * MAX_THERMAL_WIDTH / source.width).toInt().coerceAtLeast(1)
-        return Bitmap.createScaledBitmap(source, MAX_THERMAL_WIDTH, targetHeight, true)
+    private fun fitThermalWidth(source: Bitmap, maxWidthDots: Int): Bitmap {
+        val widthLimit = maxWidthDots.coerceIn(8, 65535)
+        if (source.width <= widthLimit) return source
+        val targetHeight = (source.height.toDouble() * widthLimit / source.width).toInt().coerceAtLeast(1)
+        return Bitmap.createScaledBitmap(source, widthLimit, targetHeight, true)
     }
 }

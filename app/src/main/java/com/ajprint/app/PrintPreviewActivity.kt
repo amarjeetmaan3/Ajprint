@@ -42,6 +42,7 @@ class PrintPreviewActivity : BaseActivity() {
 
     private var pendingBitmaps: List<Bitmap>? = null
     private var pendingUsbDevice: UsbDevice? = null
+    private var pendingUsbSettings: PrintJobSettings? = null
 
     private val printerSelectLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -76,7 +77,7 @@ class PrintPreviewActivity : BaseActivity() {
             val bitmaps = pendingBitmaps
             if (granted && device != null && bitmaps != null) {
                 UsbOtgPrintEngine(this@PrintPreviewActivity)
-                    .printBitmaps(device, bitmaps) { success, error -> showResult(success, error) }
+                    .printBitmaps(device, bitmaps, pendingUsbSettings ?: settings) { success, error -> showResult(success, error) }
             } else {
                 Toast.makeText(this@PrintPreviewActivity, "USB परमिशन नहीं मिली", Toast.LENGTH_SHORT).show()
             }
@@ -432,11 +433,12 @@ class PrintPreviewActivity : BaseActivity() {
                 }
                 val usbManager = getSystemService(Context.USB_SERVICE) as UsbManager
                 if (usbManager.hasPermission(device)) {
-                    UsbOtgPrintEngine(this).printBitmaps(device, bitmaps) { success, error -> showResult(success, error) }
+                    UsbOtgPrintEngine(this).printBitmaps(device, bitmaps, settings) { success, error -> showResult(success, error) }
                 } else {
                     pendingUsbDevice = device
                     pendingBitmaps = bitmaps
-                    UsbOtgPrintEngine(this).requestPermissionAndPrint(device, bitmaps) { _, _ -> }
+                    pendingUsbSettings = settings.copy()
+                    UsbOtgPrintEngine(this).requestPermissionAndPrint(device, bitmaps, settings) { _, _ -> }
                 }
             }
             "WIFI" -> {
@@ -469,7 +471,7 @@ class PrintPreviewActivity : BaseActivity() {
                         Toast.makeText(this, "Bluetooth उपलब्ध नहीं है", Toast.LENGTH_SHORT).show()
                         return
                     }
-                    BluetoothPrintEngine(this).printBitmaps(device, bitmaps) { success, error -> showResult(success, error) }
+                    BluetoothPrintEngine(this).printBitmaps(device, bitmaps, settings) { success, error -> showResult(success, error) }
                 } catch (e: SecurityException) {
                     Toast.makeText(this, "Bluetooth अनुमति नहीं मिली; प्रिंटर दोबारा चुनें", Toast.LENGTH_LONG).show()
                 } catch (e: IllegalArgumentException) {
