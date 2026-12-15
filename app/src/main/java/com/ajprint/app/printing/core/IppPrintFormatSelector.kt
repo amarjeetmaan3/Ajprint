@@ -17,6 +17,7 @@ object IppPrintFormatSelector {
             if (preferColor && capabilities.colorSupported == true) add(PrintFormat.PDF)
             if (!preferColor) add(PrintFormat.PCL5)
             add(PrintFormat.PWG_RASTER)
+            add(PrintFormat.URF)
             if (!preferColor) add(PrintFormat.POSTSCRIPT)
             if (!preferColor || capabilities.colorSupported != true) add(PrintFormat.PDF)
             if (pageCount == 1) {

@@ -220,6 +220,23 @@ class WifiPrintEngine(private val context: Context) {
                                 encodeBitmap(bitmaps.single(), Bitmap.CompressFormat.PNG, isColor),
                                 advertisedMime, secure
                             )
+                            PrintFormat.URF -> {
+                                val source = com.ajprint.app.printing.encoders.BitmapListDocumentSource(bitmaps)
+                                try {
+                                    val encoder = com.ajprint.app.printing.encoders.UrfRasterEncoder()
+                                    val payload = ByteArrayOutputStream()
+                                    encoder.encode(
+                                        source, profile, settings,
+                                        com.ajprint.app.printing.core.RenderTarget(
+                                            settings.targetDpi, settings.targetDpi,
+                                            if (isColor) com.ajprint.app.printing.core.PrintColorMode.COLOR
+                                            else com.ajprint.app.printing.core.PrintColorMode.GRAYSCALE
+                                        ),
+                                        payload
+                                    )
+                                    submitIppDocument(ipAddress, port, resource, payload.toByteArray(), advertisedMime, secure)
+                                } finally { source.close() }
+                            }
                             PrintFormat.PWG_RASTER -> {
                                 val source = com.ajprint.app.printing.encoders.BitmapListDocumentSource(bitmaps)
                                 try {

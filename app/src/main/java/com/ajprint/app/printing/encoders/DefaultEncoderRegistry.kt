@@ -8,6 +8,7 @@ object DefaultEncoderRegistry {
         register(EscPosRasterPrintEncoder())
         register(Pcl5RasterPrintEncoder())
         register(PwgRasterEncoder())
+        register(UrfRasterEncoder())
         register(TsplEncoder())
         register(CpclEncoder())
         register(EpsonEscPEncoder())

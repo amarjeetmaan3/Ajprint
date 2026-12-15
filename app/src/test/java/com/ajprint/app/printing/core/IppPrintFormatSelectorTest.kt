@@ -26,9 +26,9 @@ class IppPrintFormatSelectorTest {
         assertNull(IppPrintFormatSelector.select(profile, 2))
         assertEquals(PrintFormat.JPEG, IppPrintFormatSelector.select(profile, 1))
     }
-    @Test fun unsupportedAdvertisedFormatsAreNotSelected() {
+    @Test fun selectsUrfWhenItIsAdvertisedAndNoHigherPreferenceExists() {
         val profile = PrinterCapabilityProfile(documentFormats = setOf("image/urf"))
-        assertNull(IppPrintFormatSelector.select(profile, 1))
+        assertEquals(PrintFormat.URF, IppPrintFormatSelector.select(profile, 1))
     }
     @Test fun resolutionMatcherHandlesDpiAndDpcm() {
         val dpi = PrinterCapabilityProfile(resolutions = setOf("300x300dpi"))
