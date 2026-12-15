@@ -41,7 +41,7 @@ class BluetoothPrintEngine(private val context: Context) {
                 bitmaps.forEach { source ->
                     val bitmap = fitThermalWidth(source)
                     try {
-                        output.write(EscPosHelper.bitmapToEscPosRaster(bitmap))
+                        output.write(EscPosHelper.bitmapToEscPosRaster(bitmap, maxWidthDots = MAX_THERMAL_WIDTH))
                         output.write(byteArrayOf(0x0A))
                     } finally {
                         if (bitmap !== source && !bitmap.isRecycled) bitmap.recycle()
