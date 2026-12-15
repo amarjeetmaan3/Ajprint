@@ -28,6 +28,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.ajprint.app.printing.*
+import com.ajprint.app.printing.documents.TiffDocumentSource
 import com.ajprint.app.utils.LocaleHelper
 import com.ajprint.app.utils.PageComposer
 import com.ajprint.app.utils.PdfRenderHelper
@@ -135,7 +136,11 @@ class PrintPreviewActivity : BaseActivity() {
         val uri = Uri.parse(uriString)
         val mimeType = contentResolver.getType(uri) ?: ""
 
-        if (mimeType.startsWith("image/")) {
+        val isTiff = mimeType.contains("tiff", ignoreCase = true) ||
+            uri.lastPathSegment.orEmpty().substringAfterLast('.', "").lowercase() in setOf("tif", "tiff")
+        if (isTiff) {
+            allBitmaps = decodeTiffForPrint(uri)
+        } else if (mimeType.startsWith("image/")) {
             decodeImageForPrint(uri)?.let { allBitmaps = listOf(it) }
         } else {
             if (mimeType.equals("application/pdf", ignoreCase = true)) {
@@ -144,6 +149,23 @@ class PrintPreviewActivity : BaseActivity() {
             allBitmaps = contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
                 PdfRenderHelper(this).renderPdfToBitmaps(pfd)
             } ?: emptyList()
+        }
+    }
+
+    /** Decode TIFF pages through the bounded multi-page TIFF reader. */
+    private fun decodeTiffForPrint(uri: Uri): List<Bitmap> {
+        val input = contentResolver.openInputStream(uri)
+            ?: throw IllegalStateException("TIFF file could not be opened")
+        val source = input.use { TiffDocumentSource.open(it) }
+        return try {
+            val target = com.ajprint.app.printing.core.RenderTarget(
+                settings.targetDpi, settings.targetDpi,
+                if (settings.isColor) com.ajprint.app.printing.core.PrintColorMode.COLOR
+                else com.ajprint.app.printing.core.PrintColorMode.GRAYSCALE
+            )
+            (0 until source.pageCount).map { pageIndex -> source.renderPage(pageIndex, target) }
+        } finally {
+            source.close()
         }
     }
 
