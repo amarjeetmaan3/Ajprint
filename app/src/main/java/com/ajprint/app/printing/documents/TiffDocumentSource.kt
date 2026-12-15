@@ -14,7 +14,7 @@ import java.nio.ByteOrder
 
 /**
  * Bounded baseline TIFF decoder for chunky grayscale, bilevel and RGB documents.
- * Supports uncompressed and PackBits strips; other compression schemes are rejected
+ * Supports uncompressed, TIFF LZW and PackBits strips; other compression schemes are rejected
  * explicitly rather than being misread as pixels.
  */
 class TiffDocumentSource private constructor(
@@ -121,7 +121,7 @@ class TiffDocumentSource private constructor(
                 throw UnsupportedPrintFormatException("TIFF page dimensions exceed safe limits")
             }
             val compression = one(259, 1)
-            if (compression !in setOf(1L, 32773L)) throw UnsupportedPrintFormatException("Unsupported TIFF compression=$compression (supported: none, PackBits)")
+            if (compression !in setOf(1L, 5L, 32773L)) throw UnsupportedPrintFormatException("Unsupported TIFF compression=$compression (supported: none, LZW, PackBits)")
             val samples = one(277, 1).toInt()
             val bits = tags[258] ?: longArrayOf(1)
             val bitsPerSample = bits.firstOrNull()?.toInt() ?: 1
@@ -205,9 +205,78 @@ internal object TiffStripDecoder {
                 if (input.size < expectedSize) throw UnsupportedPrintFormatException("TIFF strip is truncated")
                 input.copyOf(expectedSize)
             }
+            5 -> decodeLzw(input, expectedSize)
             32773 -> decodePackBits(input, expectedSize)
             else -> throw UnsupportedPrintFormatException("Unsupported TIFF compression=$compression")
         }
+    }
+
+    /** TIFF LZW uses MSB-first 9..12-bit codes and the early width transition. */
+    private fun decodeLzw(input: ByteArray, expectedSize: Int): ByteArray {
+        class BitReader {
+            var bitOffset = 0
+            fun read(width: Int): Int? {
+                if (bitOffset + width > input.size * 8) return null
+                var value = 0
+                repeat(width) {
+                    val byteIndex = bitOffset ushr 3
+                    val bitIndex = 7 - (bitOffset and 7)
+                    value = (value shl 1) or ((input[byteIndex].toInt() ushr bitIndex) and 1)
+                    bitOffset++
+                }
+                return value
+            }
+        }
+        val reader = BitReader()
+        val output = ByteArrayOutputStream(expectedSize)
+        var dictionary = ArrayList<ByteArray>(4096)
+        fun reset() {
+            dictionary = ArrayList(4096)
+            for (value in 0..255) dictionary.add(byteArrayOf(value.toByte()))
+            dictionary.add(byteArrayOf())
+            dictionary.add(byteArrayOf())
+        }
+        reset()
+        var codeWidth = 9
+        var previous: ByteArray? = null
+        var sawEnd = false
+        while (true) {
+            val code = reader.read(codeWidth)
+                ?: throw UnsupportedPrintFormatException("TIFF LZW strip ended before its end-of-information code")
+            when (code) {
+                256 -> {
+                    reset()
+                    codeWidth = 9
+                    previous = null
+                    continue
+                }
+                257 -> {
+                    sawEnd = true
+                    break
+                }
+            }
+            val entry = when {
+                code < dictionary.size -> dictionary[code]
+                code == dictionary.size && previous != null -> previous + previous[0]
+                else -> throw UnsupportedPrintFormatException("Invalid TIFF LZW code $code")
+            }
+            if (output.size().toLong() + entry.size > expectedSize) {
+                throw UnsupportedPrintFormatException("TIFF LZW strip expands beyond its expected size")
+            }
+            output.write(entry)
+            if (previous != null && dictionary.size < 4096) {
+                dictionary.add(previous + entry[0])
+                // TIFF's early-change rule advances the width one code before classic LZW.
+                if (codeWidth < 12 && dictionary.size == (1 shl codeWidth) - 1) {
+                    codeWidth++
+                }
+            }
+            previous = entry
+        }
+        if (!sawEnd || output.size() != expectedSize) {
+            throw UnsupportedPrintFormatException("TIFF LZW strip decoded ${output.size()} bytes; expected $expectedSize")
+        }
+        return output.toByteArray()
     }
 
     private fun decodePackBits(input: ByteArray, expectedSize: Int): ByteArray {
