@@ -36,15 +36,15 @@ jobs:
         if: github.event_name != 'pull_request'
         shell: bash
         env:
-          AJPRINT_KEYSTORE_BASE64: \${{ secrets.AJPRINT_KEYSTORE_BASE64 }}
-          AJPRINT_STORE_PASSWORD: \${{ secrets.AJPRINT_STORE_PASSWORD }}
-          AJPRINT_KEY_PASSWORD: \${{ secrets.AJPRINT_KEY_PASSWORD }}
+          AJPRINT_KEYSTORE_BASE64: ${{ secrets.AJPRINT_KEYSTORE_BASE64 }}
+          AJPRINT_STORE_PASSWORD: ${{ secrets.AJPRINT_STORE_PASSWORD }}
+          AJPRINT_KEY_PASSWORD: ${{ secrets.AJPRINT_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          if [ -n "\${AJPRINT_KEYSTORE_BASE64:-}" ]; then
+          if [ -n "${AJPRINT_KEYSTORE_BASE64:-}" ]; then
             printf '%s' "$AJPRINT_KEYSTORE_BASE64" | base64 --decode > app/ajprint.jks
           fi
-          if [ -s app/ajprint.jks ] && [ -n "\${AJPRINT_STORE_PASSWORD:-}" ] && [ -n "\${AJPRINT_KEY_PASSWORD:-}" ]; then
+          if [ -s app/ajprint.jks ] && [ -n "${AJPRINT_STORE_PASSWORD:-}" ] && [ -n "${AJPRINT_KEY_PASSWORD:-}" ]; then
             echo "available=true" >> "$GITHUB_OUTPUT"
             echo "Persistent signing key is ready."
           else
