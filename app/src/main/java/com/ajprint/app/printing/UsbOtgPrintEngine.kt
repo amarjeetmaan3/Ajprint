@@ -11,6 +11,13 @@ import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
 import android.util.Log
 import com.ajprint.app.utils.EscPosHelper
+import com.ajprint.app.printing.core.PrintColorMode
+import com.ajprint.app.printing.core.PrintFormat
+import com.ajprint.app.printing.core.PrinterCapabilityProfile
+import com.ajprint.app.printing.core.RenderTarget
+import com.ajprint.app.printing.encoders.BitmapListDocumentSource
+import com.ajprint.app.printing.encoders.DefaultEncoderRegistry
+import java.io.ByteArrayOutputStream
 
 class UsbOtgPrintEngine(private val context: Context) {
     companion object {
@@ -69,24 +76,54 @@ class UsbOtgPrintEngine(private val context: Context) {
             val deviceId = getDeviceIdString(connection, usbInterface)
             Log.d(TAG, "Printer Device ID: $deviceId")
             val commandField = deviceId.orEmpty()
-            val isThermal = commandField.contains("ESC/POS", ignoreCase = true) ||
-                commandField.contains("POS", ignoreCase = true)
-            if (commandField.contains("PCLXL", ignoreCase = true) ||
-                commandField.contains("PCL XL", ignoreCase = true)) {
-                throw IllegalStateException("यह USB प्रिंटर PCL XL बताता है; AJ Print का PCL 5 Encoder इसे सपोर्ट नहीं करता")
+            val upperId = commandField.uppercase()
+            val isThermal = upperId.contains("ESC/POS") || upperId.contains("POS")
+            if (upperId.contains("PCLXL") || upperId.contains("PCL XL")) {
+                throw IllegalStateException("यह USB प्रिंटर PCL XL बताता है; AJ Print में अभी PCL XL encoder उपलब्ध नहीं है")
             }
-
-            bitmaps.forEach { bitmap ->
-                val data = if (isThermal) {
-                    EscPosHelper.initPrinter() +
+            if (isThermal) {
+                bitmaps.forEach { bitmap ->
+                    val data = EscPosHelper.initPrinter() +
                         EscPosHelper.bitmapToEscPosRaster(bitmap, maxWidthDots = settings.thermalWidthDots, threshold = settings.rasterThreshold, dither = settings.rasterDithering) +
                         byteArrayOf(0x0A) + EscPosHelper.cutPaper()
-                } else {
-                    // USB printer-class devices without a readable IEEE-1284 ID retain
-                    // the existing PCL 5 fallback for compatibility.
-                    EscPosHelper.bitmapToPclRaster(bitmap, dpi = settings.targetDpi, maxWidthDots = 4096, threshold = settings.rasterThreshold, dither = settings.rasterDithering)
+                    sendInChunks(connection, endpoint, data)
                 }
-                sendInChunks(connection, endpoint, data)
+            } else {
+                val languages = buildSet {
+                    if (upperId.contains("ZPL")) add("ZPL II")
+                    if (upperId.contains("EPL")) add("EPL2")
+                    if (upperId.contains("TSPL")) add("TSPL2")
+                    if (upperId.contains("CPCL")) add("CPCL")
+                    if (upperId.contains("ESC/P") && !upperId.contains("ESC/POS")) add("ESC/P")
+                    if (upperId.contains("PROPRINTER") || upperId.contains("PPDS")) add("IBM ProPrinter")
+                    if (upperId.contains("HP-GL/2") || upperId.contains("HPGL/2")) add("HP-GL/2")
+                }
+                val documentFormats = if (deviceId.isNullOrBlank() || upperId.contains("PCL")) setOf("application/vnd.hp-pcl") else emptySet()
+                val profile = PrinterCapabilityProfile(
+                    makeAndModel = deviceId,
+                    documentFormats = documentFormats,
+                    supportedLanguages = languages
+                )
+                val preference = listOf(
+                    PrintFormat.ZPL_II, PrintFormat.EPL, PrintFormat.TSPL, PrintFormat.CPCL,
+                    PrintFormat.ESC_P, PrintFormat.IBM_PROPRINTER, PrintFormat.HPGL2, PrintFormat.PCL5
+                )
+                val registry = DefaultEncoderRegistry.create()
+                val encoder = registry.select(profile, preference)
+                    ?: if (deviceId.isNullOrBlank()) registry.get(PrintFormat.PCL5)
+                    else throw IllegalStateException("USB प्रिंटर का समर्थित command language पहचान नहीं पाया; सुरक्षित रूप से print रोक दिया गया")
+                val source = BitmapListDocumentSource(bitmaps)
+                try {
+                    val payload = ByteArrayOutputStream()
+                    encoder.encode(
+                        source, profile, settings,
+                        RenderTarget(settings.targetDpi, settings.targetDpi, PrintColorMode.GRAYSCALE),
+                        payload
+                    )
+                    sendInChunks(connection, endpoint, payload.toByteArray())
+                } finally {
+                    source.close()
+                }
             }
             onDone(true, null)
         } catch (e: Exception) {
