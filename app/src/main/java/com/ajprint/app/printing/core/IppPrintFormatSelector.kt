@@ -2,7 +2,7 @@ package com.ajprint.app.printing.core
 
 /** Capability and encoder-aware IPP format selection. */
 object IppPrintFormatSelector {
-    private val encoderRequired = setOf(PrintFormat.PCL5, PrintFormat.PWG_RASTER, PrintFormat.URF, PrintFormat.POSTSCRIPT)
+    private val encoderRequired = setOf(PrintFormat.PCL5, PrintFormat.PCL_XL, PrintFormat.PWG_RASTER, PrintFormat.URF, PrintFormat.POSTSCRIPT, PrintFormat.XPS)
     fun select(capabilities: PrinterCapabilityProfile, pageCount: Int,
         preferColor: Boolean = capabilities.colorSupported == true, registry: PrintEncoderRegistry? = null): PrintFormat? {
         if (pageCount <= 0) return null
