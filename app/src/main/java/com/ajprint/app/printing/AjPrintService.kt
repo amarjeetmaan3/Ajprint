@@ -180,7 +180,6 @@ class AjPrintService : PrintService() {
                 .replace("PCL XL", "PCLXL")
                 .replace("PCL-XL", "PCLXL")
                 .replace("PCL 5", "PCL5")
-            if ("PCLXL" in normalized) return false
             val tokens = normalized.split(Regex("[,;\\s]+"))
             return tokens.any { it == "PCL" || it == "PCL5" || it == "PCL5E" || it == "PCL5C" }
         }
