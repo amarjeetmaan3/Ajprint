@@ -14,9 +14,14 @@ import android.util.Base64
 import android.util.Log
 import android.os.Handler
 import android.os.Looper
-import com.ajprint.app.utils.EscPosHelper
 import com.ajprint.app.utils.PdfRenderHelper
 import com.ajprint.app.printing.core.PrinterLanguageDetector
+import com.ajprint.app.printing.core.PrintFormat
+import com.ajprint.app.printing.core.PrinterCapabilityProfile
+import com.ajprint.app.printing.core.RenderTarget
+import com.ajprint.app.printing.core.PrintColorMode
+import com.ajprint.app.printing.encoders.BitmapListDocumentSource
+import com.ajprint.app.printing.encoders.Pcl5RasterPrintEncoder
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.nio.charset.StandardCharsets
@@ -49,13 +54,30 @@ class AjPrintService : PrintService() {
                     pfd.close()
                 }
                 if (bitmaps.isEmpty()) throw IllegalStateException("Document has no printable pages")
-                Socket().use { socket ->
-                    socket.connect(InetSocketAddress(endpoint.first, endpoint.second), CONNECT_TIMEOUT_MS)
-                    socket.soTimeout = READ_TIMEOUT_MS
-                    socket.getOutputStream().use { output ->
-                        bitmaps.forEach { bitmap -> output.write(EscPosHelper.bitmapToPclRaster(bitmap)) }
-                        output.flush()
+                val capabilities = PrinterCapabilityProfile(
+                    documentFormats = setOf("application/vnd.hp-pcl")
+                )
+                val encoder = Pcl5RasterPrintEncoder()
+                if (!encoder.canEncodeFor(capabilities)) {
+                    throw IllegalStateException("PCL 5 encoder is not available for this print job")
+                }
+                val source = BitmapListDocumentSource(bitmaps)
+                try {
+                    Socket().use { socket ->
+                        socket.connect(InetSocketAddress(endpoint.first, endpoint.second), CONNECT_TIMEOUT_MS)
+                        socket.soTimeout = READ_TIMEOUT_MS
+                        socket.getOutputStream().use { output ->
+                            encoder.encode(
+                                source,
+                                capabilities,
+                                PrintJobSettings(isColor = false, targetDpi = 150),
+                                RenderTarget(150, 150, PrintColorMode.MONOCHROME),
+                                output
+                            )
+                        }
                     }
+                } finally {
+                    source.close()
                 }
                 Handler(Looper.getMainLooper()).post { if (!printJob.isCancelled) printJob.complete() }
             } catch (e: Exception) {
