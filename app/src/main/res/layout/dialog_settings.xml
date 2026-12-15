@@ -43,7 +43,8 @@
                 <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Size &amp; Layout" android:textSize="13sp"/>
                 <TextView android:id="@+id/valSizeLayout" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Scale to fit" android:textSize="11sp" android:textColor="#777777"/>
             </LinearLayout>
-            <View android:layout_width="match_parent" android:layout_height="0.5dp" android:background="#E0E0E0" android:layout_marginBottom="12dp"/>
+            <View android:layout_width="match_parent" android:layout_height="0.5dp" android:background="#E0E0E0" android:layout_marginBottom="8dp"/>
+            <Switch android:id="@+id/switchColorMode" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Color printing" android:textSize="13sp" android:padding="8dp" android:layout_marginBottom="8dp"/>
 
             <Button android:id="@+id/btnRootOk" android:layout_width="match_parent" android:layout_height="44dp" android:text="OK" android:textSize="14sp" android:backgroundTint="#4CAF50" android:textColor="#FFFFFF"/>
         </LinearLayout>
@@ -107,6 +108,9 @@
         <!-- Child 5: Size & Layout -->
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Size &amp; Layout" android:textSize="14sp" android:textStyle="bold" android:layout_marginBottom="8dp"/>
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Paper Size" android:textSize="12sp" android:textColor="#777777"/>
+            <Spinner android:id="@+id/spinnerPaperSize" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="8dp"/>
 
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Page Scaling" android:textSize="12sp" android:textColor="#777777"/>
             <RadioGroup android:id="@+id/rgScaling" android:layout_width="match_parent" android:layout_height="wrap_content">
