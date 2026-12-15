@@ -68,14 +68,23 @@ class UsbOtgPrintEngine(private val context: Context) {
             }
             val deviceId = getDeviceIdString(connection, usbInterface)
             Log.d(TAG, "Printer Device ID: $deviceId")
-            val isThermal = deviceId?.contains("ESC/POS", ignoreCase = true) == true ||
-                deviceId?.contains("POS", ignoreCase = true) == true
+            val commandField = deviceId.orEmpty()
+            val isThermal = commandField.contains("ESC/POS", ignoreCase = true) ||
+                commandField.contains("POS", ignoreCase = true)
+            if (commandField.contains("PCLXL", ignoreCase = true) ||
+                commandField.contains("PCL XL", ignoreCase = true)) {
+                throw IllegalStateException("यह USB प्रिंटर PCL XL बताता है; AJ Print का PCL 5 Encoder इसे सपोर्ट नहीं करता")
+            }
 
             bitmaps.forEach { bitmap ->
                 val data = if (isThermal) {
-                    EscPosHelper.initPrinter() + EscPosHelper.bitmapToEscPosRaster(bitmap) + EscPosHelper.cutPaper()
+                    EscPosHelper.initPrinter() +
+                        EscPosHelper.bitmapToEscPosRaster(bitmap, maxWidthDots = 576) +
+                        byteArrayOf(0x0A) + EscPosHelper.cutPaper()
                 } else {
-                    EscPosHelper.bitmapToPclRaster(bitmap)
+                    // USB printer-class devices without a readable IEEE-1284 ID retain
+                    // the existing PCL 5 fallback for compatibility.
+                    EscPosHelper.bitmapToPclRaster(bitmap, dpi = 300, maxWidthDots = 4096)
                 }
                 sendInChunks(connection, endpoint, data)
             }
