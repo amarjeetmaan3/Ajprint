@@ -19,6 +19,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.RadioGroup
 import android.widget.Spinner
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -183,7 +184,7 @@ class PrintPreviewActivity : BaseActivity() {
 
     private fun updateSummary() {
         findViewById<TextView>(R.id.tvSummaryPaper).text =
-            "${settings.paperSize} | ${orientationLabel(settings.orientation)}"
+            "${settings.paperSize} | ${orientationLabel(settings.orientation)} | ${if (settings.isColor) "Color" else "B&W"}"
         findViewById<TextView>(R.id.tvSummaryLayout).text =
             "${scalingLabel(settings.pageScaling)} | ${marginLabel(settings.margin)} | ${positionLabel(settings.position)}"
         findViewById<TextView>(R.id.tvSummaryCopies).text =
@@ -217,6 +218,9 @@ class PrintPreviewActivity : BaseActivity() {
         )
 
         val flipper = view.findViewById<android.widget.ViewFlipper>(R.id.flipper)
+        val switchColorMode = view.findViewById<Switch>(R.id.switchColorMode)
+        switchColorMode.isChecked = settings.isColor
+        switchColorMode.setOnCheckedChangeListener { _, checked -> settings.isColor = checked }
 
         val etCopies = view.findViewById<EditText>(R.id.etCopies)
         val rgPages = view.findViewById<RadioGroup>(R.id.rgPages)
@@ -228,6 +232,10 @@ class PrintPreviewActivity : BaseActivity() {
         val rgOrientation = view.findViewById<RadioGroup>(R.id.rgOrientation)
         val spinnerMargin = view.findViewById<Spinner>(R.id.spinnerMargin)
         val spinnerPosition = view.findViewById<Spinner>(R.id.spinnerPosition)
+        val spinnerPaperSize = view.findViewById<Spinner>(R.id.spinnerPaperSize)
+        val paperOptions = listOf("A4", "Letter", "Legal", "4x6", "58mm", "80mm")
+        spinnerPaperSize.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, paperOptions)
+        spinnerPaperSize.setSelection(paperOptions.indexOfFirst { it.equals(settings.paperSize, true) }.coerceAtLeast(0))
 
         // मौजूदा settings से फॉर्म भरना
         etCopies.setText(settings.copies.toString())
@@ -344,6 +352,7 @@ class PrintPreviewActivity : BaseActivity() {
             }
             settings.customScalePercent = etCustomScale.text.toString().toIntOrNull() ?: 100
             settings.orientation = if (rgOrientation.checkedRadioButtonId == R.id.rbLandscape) Orientation.LANDSCAPE else Orientation.PORTRAIT
+            settings.paperSize = paperOptions.getOrElse(spinnerPaperSize.selectedItemPosition) { "A4" }
             settings.margin = Margin.entries[spinnerMargin.selectedItemPosition]
             settings.position = GridPosition.entries[spinnerPosition.selectedItemPosition]
             findViewById<RecyclerView>(R.id.pageRecyclerView).adapter?.notifyDataSetChanged()
