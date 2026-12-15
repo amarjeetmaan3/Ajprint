@@ -169,12 +169,13 @@ class WifiPrintEngine(private val context: Context) {
         transport: PrinterTransport = if (port == IPP_PORT) PrinterTransport.IPP else if (port == LPD_PORT) PrinterTransport.LPD else PrinterTransport.RAW_PDL,
         resource: String = "/ipp/print",
         isColor: Boolean = false,
+        settings: PrintJobSettings = PrintJobSettings(isColor = isColor),
         onDone: (Boolean, String?) -> Unit
     ) {
         Thread {
             try {
                 val document = ByteArrayOutputStream()
-                bitmaps.forEach { document.write(EscPosHelper.bitmapToPclRaster(it, dpi = 150)) }
+                bitmaps.forEach { document.write(EscPosHelper.bitmapToPclRaster(it, dpi = settings.targetDpi, maxWidthDots = 4096)) }
                 val bytes = document.toByteArray()
                 when (transport) {
                     PrinterTransport.IPP, PrinterTransport.IPPS -> {
@@ -226,9 +227,9 @@ class WifiPrintEngine(private val context: Context) {
                                     val payload = ByteArrayOutputStream()
                                     encoder.encode(
                                         source, profile,
-                                        PrintJobSettings(isColor = isColor, targetDpi = 300),
+                                        settings,
                                         com.ajprint.app.printing.core.RenderTarget(
-                                            300, 300,
+                                            settings.targetDpi, settings.targetDpi,
                                             if (isColor) com.ajprint.app.printing.core.PrintColorMode.COLOR
                                             else com.ajprint.app.printing.core.PrintColorMode.GRAYSCALE
                                         ),
@@ -244,8 +245,8 @@ class WifiPrintEngine(private val context: Context) {
                                     val payload = ByteArrayOutputStream()
                                     encoder.encode(
                                         source, profile,
-                                        PrintJobSettings(isColor = false, targetDpi = 300),
-                                        com.ajprint.app.printing.core.RenderTarget(300, 300, com.ajprint.app.printing.core.PrintColorMode.GRAYSCALE),
+                                        settings.copy(isColor = false),
+                                        com.ajprint.app.printing.core.RenderTarget(settings.targetDpi, settings.targetDpi, com.ajprint.app.printing.core.PrintColorMode.GRAYSCALE),
                                         payload
                                     )
                                     submitIppDocument(ipAddress, port, resource, payload.toByteArray(), advertisedMime, secure)

@@ -454,7 +454,7 @@ class PrintPreviewActivity : BaseActivity() {
                     else -> PrinterTransport.RAW_PDL
                 }
                 WifiPrintEngine(this).printBitmaps(
-                    bitmaps, ip, port, transport, PrinterPrefs.getResource(this), settings.isColor
+                    bitmaps, ip, port, transport, PrinterPrefs.getResource(this), settings.isColor, settings
                 ) { success, error -> showResult(success, error) }
             }
             "BLUETOOTH" -> {
