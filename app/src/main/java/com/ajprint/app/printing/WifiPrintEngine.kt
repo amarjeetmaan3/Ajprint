@@ -185,7 +185,7 @@ class WifiPrintEngine(private val context: Context) {
                             )
                         val advertisedMime = caps.documentFormats.firstOrNull {
                             PrintFormat.normalizeMimeType(it) in selectedFormat.mimeTypes
-                                .map(PrintFormat::normalizeMimeType)
+                                .map { PrintFormat.normalizeMimeType(it) }
                         } ?: throw IllegalStateException("चुना गया प्रिंट फॉर्मेट अब उपलब्ध नहीं है")
                         when (selectedFormat) {
                             PrintFormat.PCL5 -> submitIppDocument(
