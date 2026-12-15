@@ -38,7 +38,8 @@ data class DiscoveredPrinter(
     val port: Int,
     val transport: PrinterTransport = if (port == 631) PrinterTransport.IPP else PrinterTransport.RAW_PDL,
     val capabilities: IppClient.PrinterCapabilities? = null,
-    val resource: String = "/ipp/print"
+    val resource: String = "/ipp/print",
+    val pdlLanguage: String? = null
 ) {
     fun displayName(): String {
         val model = capabilities?.makeAndModel?.takeIf { it.isNotBlank() }
@@ -178,13 +179,12 @@ class WifiPrintEngine(private val context: Context) {
         isColor: Boolean = false,
         settings: PrintJobSettings = PrintJobSettings(isColor = isColor),
         originalPdfBytes: ByteArray? = null,
+        rawPdlLanguage: String? = null,
         onDone: (Boolean, String?) -> Unit
     ) {
         Thread {
             try {
-                val document = ByteArrayOutputStream()
-                bitmaps.forEach { document.write(EscPosHelper.bitmapToPclRaster(it, dpi = settings.targetDpi, maxWidthDots = 4096)) }
-                val bytes = document.toByteArray()
+                require(bitmaps.isNotEmpty()) { "प्रिंट करने के लिए कोई पेज नहीं है" }
                 when (transport) {
                     PrinterTransport.IPP, PrinterTransport.IPPS -> {
                         val secure = transport == PrinterTransport.IPPS
@@ -237,10 +237,18 @@ class WifiPrintEngine(private val context: Context) {
                             )
                         }
                     }
-                    PrinterTransport.LPD -> submitLpd(ipAddress, port, resource.trim('/').ifBlank { "lp" }, bytes)
-                    PrinterTransport.RAW_PDL -> Socket(ipAddress, port).use { socket ->
-                        socket.soTimeout = 15000
-                        socket.getOutputStream().use { out -> out.write(bytes); out.flush() }
+                    PrinterTransport.LPD, PrinterTransport.RAW_PDL -> {
+                        val language = rawPdlLanguage?.takeIf { it.isNotBlank() }
+                            ?: throw IllegalStateException("RAW/LPD प्रिंटर की भाषा चुनी नहीं गई है। प्रिंटर दोबारा चुनकर उसका सही PDL चुनें।")
+                        val payload = encodeRawPdl(bitmaps, language, settings)
+                        if (transport == PrinterTransport.LPD) {
+                            submitLpd(ipAddress, port, resource.trim('/').ifBlank { "lp" }, payload)
+                        } else {
+                            Socket(ipAddress, port).use { socket ->
+                                socket.soTimeout = 15000
+                                socket.getOutputStream().use { out -> out.write(payload); out.flush() }
+                            }
+                        }
                     }
                 }
                 onDone(true, null)
@@ -249,6 +257,43 @@ class WifiPrintEngine(private val context: Context) {
                 onDone(false, e.message)
             }
         }.apply { name = "AJ-WiFi-Print"; isDaemon = true; start() }
+    }
+
+    /** Encode RAW/LPD only in the PDL explicitly selected for this printer. */
+    private fun encodeRawPdl(bitmaps: List<Bitmap>, language: String, settings: PrintJobSettings): ByteArray {
+        val format = when (language.uppercase()) {
+            "PCL5", "PCL 5" -> PrintFormat.PCL5
+            "ESC/POS" -> PrintFormat.ESC_POS
+            "ZPL", "ZPL II" -> PrintFormat.ZPL_II
+            "EPL", "EPL2" -> PrintFormat.EPL
+            "TSPL", "TSPL2" -> PrintFormat.TSPL
+            "CPCL" -> PrintFormat.CPCL
+            "ESC/P" -> PrintFormat.ESC_P
+            "IBM PROPRINTER", "PPDS" -> PrintFormat.IBM_PROPRINTER
+            "HP-GL/2" -> PrintFormat.HPGL2
+            else -> throw IllegalStateException("चुनी गई printer language समर्थित नहीं है: $language")
+        }
+        val profile = if (format == PrintFormat.PCL5) {
+            com.ajprint.app.printing.core.PrinterCapabilityProfile(
+                documentFormats = setOf("application/vnd.hp-pcl")
+            )
+        } else {
+            com.ajprint.app.printing.core.PrinterCapabilityProfile(supportedLanguages = setOf(language))
+        }
+        val encoder = ajPrintEncoderRegistry.get(format)
+            ?: throw IllegalStateException("इस printer language का encoder उपलब्ध नहीं है: $language")
+        if (!encoder.canEncodeFor(profile)) {
+            throw IllegalStateException("चुने गए printer language के लिए encoder capability validation विफल हुई")
+        }
+        val source = BitmapListDocumentSource(bitmaps)
+        try {
+            val output = ByteArrayOutputStream()
+            val colorMode = if (settings.isColor) PrintColorMode.COLOR else PrintColorMode.MONOCHROME
+            encoder.encode(source, profile, settings, RenderTarget(settings.targetDpi, settings.targetDpi, colorMode), output)
+            return output.toByteArray()
+        } finally {
+            source.close()
+        }
     }
 
     private fun encodeWithRegisteredEncoder(format: PrintFormat, bitmaps: List<Bitmap>,
