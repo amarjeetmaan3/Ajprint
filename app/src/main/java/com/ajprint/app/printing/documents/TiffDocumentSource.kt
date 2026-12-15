@@ -11,10 +11,12 @@ import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.zip.DataFormatException
+import java.util.zip.Inflater
 
 /**
  * Bounded baseline TIFF decoder for chunky grayscale, bilevel and RGB documents.
- * Supports uncompressed, TIFF LZW and PackBits strips; other compression schemes are rejected
+ * Supports uncompressed, TIFF LZW, Deflate and PackBits strips; other compression schemes are rejected
  * explicitly rather than being misread as pixels.
  */
 class TiffDocumentSource private constructor(
@@ -121,7 +123,7 @@ class TiffDocumentSource private constructor(
                 throw UnsupportedPrintFormatException("TIFF page dimensions exceed safe limits")
             }
             val compression = one(259, 1)
-            if (compression !in setOf(1L, 5L, 32773L)) throw UnsupportedPrintFormatException("Unsupported TIFF compression=$compression (supported: none, LZW, PackBits)")
+            if (compression !in setOf(1L, 5L, 8L, 32946L, 32773L)) throw UnsupportedPrintFormatException("Unsupported TIFF compression=$compression (supported: none, LZW, Deflate, PackBits)")
             val predictor = one(317, 1).toInt()
             if (predictor !in setOf(1, 2)) throw UnsupportedPrintFormatException("Unsupported TIFF predictor=$predictor")
             val samples = one(277, 1).toInt()
@@ -202,7 +204,7 @@ class TiffDocumentSource private constructor(
 }
 
 
-/** TIFF compression 1 (none) and 32773 (PackBits) strip decoder. */
+/** TIFF strip decoder for uncompressed, LZW, Deflate and PackBits data. */
 internal object TiffStripDecoder {
     /** Reverse TIFF Predictor 2 after decompression; byte arithmetic wraps modulo 256. */
     fun applyHorizontalPredictor(data: ByteArray, rowBytes: Int, rows: Int, samplesPerPixel: Int) {
@@ -226,6 +228,7 @@ internal object TiffStripDecoder {
                 input.copyOf(expectedSize)
             }
             5 -> decodeLzw(input, expectedSize)
+            8, 32946 -> decodeDeflate(input, expectedSize)
             32773 -> decodePackBits(input, expectedSize)
             else -> throw UnsupportedPrintFormatException("Unsupported TIFF compression=$compression")
         }
@@ -297,6 +300,49 @@ internal object TiffStripDecoder {
             throw UnsupportedPrintFormatException("TIFF LZW strip decoded ${output.size()} bytes; expected $expectedSize")
         }
         return output.toByteArray()
+    }
+
+    /** TIFF Deflate (8) and legacy Deflate (32946); accept zlib-wrapped and raw streams. */
+    private fun decodeDeflate(input: ByteArray, expectedSize: Int): ByteArray {
+        try {
+            return inflate(input, expectedSize, nowrap = false)
+        } catch (_: UnsupportedPrintFormatException) {
+            return inflate(input, expectedSize, nowrap = true)
+        }
+    }
+
+    private fun inflate(input: ByteArray, expectedSize: Int, nowrap: Boolean): ByteArray {
+        val inflater = Inflater(nowrap)
+        try {
+            inflater.setInput(input)
+            val output = ByteArrayOutputStream(minOf(expectedSize, 8192))
+            val buffer = ByteArray(8192)
+            while (!inflater.finished()) {
+                val count = try {
+                    inflater.inflate(buffer)
+                } catch (error: DataFormatException) {
+                    throw UnsupportedPrintFormatException("Invalid TIFF Deflate stream")
+                }
+                if (count > 0) {
+                    if (output.size().toLong() + count > expectedSize) {
+                        throw UnsupportedPrintFormatException("TIFF Deflate strip expands beyond its expected size")
+                    }
+                    output.write(buffer, 0, count)
+                } else {
+                    if (inflater.needsDictionary()) {
+                        throw UnsupportedPrintFormatException("TIFF Deflate stream requires a preset dictionary")
+                    }
+                    if (inflater.needsInput()) break
+                    throw UnsupportedPrintFormatException("TIFF Deflate decoder made no progress")
+                }
+            }
+            if (!inflater.finished() || output.size() != expectedSize) {
+                throw UnsupportedPrintFormatException("TIFF Deflate strip decoded ${output.size()} bytes; expected $expectedSize")
+            }
+            return output.toByteArray()
+        } finally {
+            inflater.end()
+        }
     }
 
     private fun decodePackBits(input: ByteArray, expectedSize: Int): ByteArray {
