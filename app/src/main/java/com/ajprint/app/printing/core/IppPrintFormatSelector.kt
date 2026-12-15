@@ -16,7 +16,7 @@ object IppPrintFormatSelector {
             // Preserve color when the printer advertises color and accepts PDF.
             if (preferColor && capabilities.colorSupported == true) add(PrintFormat.PDF)
             add(PrintFormat.PCL5)
-            if (capabilities.colorSupported != true) add(PrintFormat.PDF)
+            if (!preferColor || capabilities.colorSupported != true) add(PrintFormat.PDF)
             if (pageCount == 1) {
                 add(PrintFormat.JPEG)
                 add(PrintFormat.PNG)
