@@ -7,6 +7,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import android.net.Uri
@@ -189,9 +191,26 @@ class PrintPreviewActivity : BaseActivity() {
             BitmapFactory.decodeStream(it, null, options)
         } ?: return null
         return try {
-            com.ajprint.app.utils.UniversalRasterEncoder.normalizeForPrint(decoded).also {
-                if (it !== decoded && !decoded.isRecycled) decoded.recycle()
+            val normalized = com.ajprint.app.utils.UniversalRasterEncoder.normalizeForPrint(decoded)
+            if (normalized !== decoded && !decoded.isRecycled) decoded.recycle()
+            val orientation = runCatching {
+                contentResolver.openInputStream(uri)?.use { input ->
+                    ExifInterface(input).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+                } ?: ExifInterface.ORIENTATION_NORMAL
+            }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+            val matrix = Matrix()
+            when (orientation) {
+                ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.setScale(-1f, 1f)
+                ExifInterface.ORIENTATION_ROTATE_180 -> matrix.setRotate(180f)
+                ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.setScale(1f, -1f)
+                ExifInterface.ORIENTATION_TRANSPOSE -> { matrix.setRotate(90f); matrix.postScale(-1f, 1f) }
+                ExifInterface.ORIENTATION_ROTATE_90 -> matrix.setRotate(90f)
+                ExifInterface.ORIENTATION_TRANSVERSE -> { matrix.setRotate(270f); matrix.postScale(-1f, 1f) }
+                ExifInterface.ORIENTATION_ROTATE_270 -> matrix.setRotate(270f)
             }
+            if (matrix.isIdentity) normalized else Bitmap.createBitmap(
+                normalized, 0, 0, normalized.width, normalized.height, matrix, true
+            ).also { if (it !== normalized && !normalized.isRecycled) normalized.recycle() }
         } catch (e: Exception) {
             if (!decoded.isRecycled) decoded.recycle()
             throw e
