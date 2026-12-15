@@ -5,6 +5,9 @@ import com.ajprint.app.printing.core.PrintEncoderRegistry
 /** Encoders that are implemented in AJ Print and may be explicitly selected. */
 object DefaultEncoderRegistry {
     fun create(): PrintEncoderRegistry = PrintEncoderRegistry().apply {
+        register(EscPosRasterPrintEncoder())
+        register(Pcl5RasterPrintEncoder())
+        register(PwgRasterEncoder())
         register(TsplEncoder())
         register(CpclEncoder())
         register(EpsonEscPEncoder())

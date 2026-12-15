@@ -32,7 +32,8 @@ class PrintEncoderRegistry {
         return preference.asSequence()
             .mapNotNull { encoders[it] }
             .firstOrNull { encoder ->
-                capabilities.advertises(encoder.format) &&
+                (if (encoder.format.mimeTypes.isEmpty()) encoder.canEncodeFor(capabilities)
+                 else capabilities.advertises(encoder.format)) &&
                     encoder.canEncodeFor(capabilities)
             }
     }
@@ -40,6 +41,6 @@ class PrintEncoderRegistry {
     @Synchronized
     fun availableFor(capabilities: PrinterCapabilityProfile): List<PrintFormat> =
         encoders.values
-            .filter { capabilities.advertises(it.format) && it.canEncodeFor(capabilities) }
+            .filter { (if (it.format.mimeTypes.isEmpty()) it.canEncodeFor(capabilities) else capabilities.advertises(it.format)) && it.canEncodeFor(capabilities) }
             .map { it.format }
 }

@@ -15,7 +15,9 @@ object IppPrintFormatSelector {
         val preference = buildList {
             // Preserve color when the printer advertises color and accepts PDF.
             if (preferColor && capabilities.colorSupported == true) add(PrintFormat.PDF)
-            add(PrintFormat.PCL5)
+            if (!preferColor) add(PrintFormat.PCL5)
+            add(PrintFormat.PWG_RASTER)
+            if (!preferColor) add(PrintFormat.POSTSCRIPT)
             if (!preferColor || capabilities.colorSupported != true) add(PrintFormat.PDF)
             if (pageCount == 1) {
                 add(PrintFormat.JPEG)

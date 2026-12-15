@@ -54,6 +54,7 @@ class EncoderCapabilityTest {
     @Test fun registryRegistersOnlyImplementedEncoders() {
         val registry = DefaultEncoderRegistry.create()
         assertTrue(registry.implementedFormats().containsAll(setOf(
+            PrintFormat.ESC_POS, PrintFormat.PCL5, PrintFormat.PWG_RASTER,
             PrintFormat.TSPL, PrintFormat.CPCL, PrintFormat.ESC_P, PrintFormat.IBM_PROPRINTER,
             PrintFormat.HPGL2, PrintFormat.XPS, PrintFormat.ZPL_II, PrintFormat.EPL, PrintFormat.POSTSCRIPT
         )))

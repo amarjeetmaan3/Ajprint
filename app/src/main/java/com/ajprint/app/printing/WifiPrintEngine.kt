@@ -219,6 +219,38 @@ class WifiPrintEngine(private val context: Context) {
                                 encodeBitmap(bitmaps.single(), Bitmap.CompressFormat.PNG, isColor),
                                 advertisedMime, secure
                             )
+                            PrintFormat.PWG_RASTER -> {
+                                val source = com.ajprint.app.printing.encoders.BitmapListDocumentSource(bitmaps)
+                                try {
+                                    val encoder = com.ajprint.app.printing.encoders.PwgRasterEncoder()
+                                    val payload = ByteArrayOutputStream()
+                                    encoder.encode(
+                                        source, profile,
+                                        PrintJobSettings(isColor = isColor, targetDpi = 300),
+                                        com.ajprint.app.printing.core.RenderTarget(
+                                            300, 300,
+                                            if (isColor) com.ajprint.app.printing.core.PrintColorMode.COLOR
+                                            else com.ajprint.app.printing.core.PrintColorMode.GRAYSCALE
+                                        ),
+                                        payload
+                                    )
+                                    submitIppDocument(ipAddress, port, resource, payload.toByteArray(), advertisedMime, secure)
+                                } finally { source.close() }
+                            }
+                            PrintFormat.POSTSCRIPT -> {
+                                val source = com.ajprint.app.printing.encoders.BitmapListDocumentSource(bitmaps)
+                                try {
+                                    val encoder = com.ajprint.app.printing.encoders.PostScriptEncoder()
+                                    val payload = ByteArrayOutputStream()
+                                    encoder.encode(
+                                        source, profile,
+                                        PrintJobSettings(isColor = false, targetDpi = 300),
+                                        com.ajprint.app.printing.core.RenderTarget(300, 300, com.ajprint.app.printing.core.PrintColorMode.GRAYSCALE),
+                                        payload
+                                    )
+                                    submitIppDocument(ipAddress, port, resource, payload.toByteArray(), advertisedMime, secure)
+                                } finally { source.close() }
+                            }
                             else -> throw IllegalStateException(
                                 "AJ Print में ${selectedFormat.displayName} का वास्तविक Encoder अभी उपलब्ध नहीं है"
                             )
