@@ -168,7 +168,7 @@ class TiffDocumentSource private constructor(
                             Color.rgb(v, v, v)
                         } else {
                             val p = y * rowBytes + x * 3
-                            Color.rgb(bytes[p].toInt() and 0xFF, bytes[p + 1].toInt() and 0xFF, bytes[p + 2].toInt() and 0xFF)
+                            Color.rgb(stripData[p].toInt() and 0xFF, stripData[p + 1].toInt() and 0xFF, stripData[p + 2].toInt() and 0xFF)
                         }
                         pixels[y * width + x] = pixel
                     }
