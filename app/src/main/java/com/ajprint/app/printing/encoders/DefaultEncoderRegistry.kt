@@ -11,5 +11,8 @@ object DefaultEncoderRegistry {
         register(IbmProPrinterEncoder())
         register(HpGl2Encoder())
         register(XpsPassthroughEncoder())
+        register(ZplEncoder())
+        register(EplEncoder())
+        register(PostScriptEncoder())
     }
 }
