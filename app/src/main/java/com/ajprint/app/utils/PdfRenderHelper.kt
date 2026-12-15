@@ -36,10 +36,14 @@ class PdfRenderHelper(private val context: Context) {
         require(dpi in 72..600)
         require(maxPixelsPerPage >= 250_000L)
         val source = PdfPrintDocumentSource(pfd, maxPixelsPerPage)
+        val bitmaps = mutableListOf<Bitmap>()
         try {
-            return (0 until source.pageCount).map { source.renderPage(it, RenderTarget(dpi, dpi)) }
+            for (index in 0 until source.pageCount) {
+                bitmaps.add(source.renderPage(index, RenderTarget(dpi, dpi)))
+            }
+            return bitmaps
         } catch (e: Exception) {
-            // Recycle already-rendered pages if a later page fails.
+            bitmaps.forEach { if (!it.isRecycled) it.recycle() }
             throw e
         } finally {
             source.close()
