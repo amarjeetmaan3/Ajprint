@@ -30,16 +30,28 @@ class PdfRenderHelper(private val context: Context) {
     fun renderPdfToBitmaps(
         pfd: ParcelFileDescriptor?,
         dpi: Int = DEFAULT_RENDER_DPI,
-        maxPixelsPerPage: Long = DEFAULT_MAX_PIXELS
+        maxPixelsPerPage: Long = DEFAULT_MAX_PIXELS,
+        maxTotalPixels: Long = 24_000_000L
     ): List<Bitmap> {
         if (pfd == null) return emptyList()
         require(dpi in 72..600)
         require(maxPixelsPerPage >= 250_000L)
+        require(maxTotalPixels >= maxPixelsPerPage)
         val source = PdfPrintDocumentSource(pfd, maxPixelsPerPage)
         val bitmaps = mutableListOf<Bitmap>()
+        var renderedPixels = 0L
         try {
             for (index in 0 until source.pageCount) {
-                bitmaps.add(source.renderPage(index, RenderTarget(dpi, dpi)))
+                val bitmap = source.renderPage(index, RenderTarget(dpi, dpi))
+                val pagePixels = bitmap.width.toLong() * bitmap.height
+                if (renderedPixels + pagePixels > maxTotalPixels) {
+                    bitmap.recycle()
+                    throw IllegalStateException(
+                        "PDF बहुत बड़ा है। कृपया छोटे हिस्सों में प्रिंट करें; सुरक्षित सीमा $maxTotalPixels pixels है।"
+                    )
+                }
+                renderedPixels += pagePixels
+                bitmaps.add(bitmap)
             }
             return bitmaps
         } catch (e: Exception) {
