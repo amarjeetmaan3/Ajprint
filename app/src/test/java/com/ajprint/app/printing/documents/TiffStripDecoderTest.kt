@@ -21,7 +21,7 @@ class TiffStripDecoderTest {
 
     @Test fun handlesTiffLzwNineToTenBitWidthTransition() {
         val codes = (0..255).toList()
-        val widths = codes.indices.map { if (it <= 254) 9 else 10 } + 10
+        val widths = codes.indices.map { if (it <= 253) 9 else 10 } + 10
         val encoded = packVariable(codes + 257, widths)
         assertArrayEquals(ByteArray(256) { it.toByte() }, TiffStripDecoder.decode(5, encoded, 256))
     }
