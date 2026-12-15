@@ -168,7 +168,7 @@ class WifiPrintEngine(private val context: Context) {
         Thread {
             try {
                 val document = ByteArrayOutputStream()
-                bitmaps.forEach { document.write(EscPosHelper.bitmapToPclRaster(it)) }
+                bitmaps.forEach { document.write(EscPosHelper.bitmapToPclRaster(it, dpi = 150)) }
                 val bytes = document.toByteArray()
                 when (transport) {
                     PrinterTransport.IPP, PrinterTransport.IPPS -> {
