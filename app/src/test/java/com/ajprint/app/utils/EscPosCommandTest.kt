@@ -26,6 +26,16 @@ class EscPosCommandTest {
             listOf(0x1D,0x28,0x6B,0x03,0x00,0x31,0x51,0x30))
     }
 
+    @Test fun pcl5PackBitsCompressesRunsAndPreservesLiteralBytes() {
+        val encoded = UniversalRasterEncoder.encodePcl5PackBits(byteArrayOf(1, 1, 1, 2, 3, 4, 5))
+        assertEquals(listOf(0xFE, 1, 0x03, 2, 3, 4, 5), encoded.map { it.toInt() and 0xFF })
+    }
+
+    @Test fun pcl5PackBitsSplitsLongRunsAtPacketLimit() {
+        val encoded = UniversalRasterEncoder.encodePcl5PackBits(ByteArray(130) { 7 })
+        assertEquals(listOf(0x81, 7, 0xFF, 7), encoded.map { it.toInt() and 0xFF })
+    }
+
     @Test fun invalidBarcodeAndQrInputsAreRejected() {
         try { EscPosHelper.code128Barcode("हिंदी"); throw AssertionError("Expected validation failure") }
         catch (_: IllegalArgumentException) {}

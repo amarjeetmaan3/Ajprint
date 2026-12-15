@@ -17,6 +17,10 @@ import com.ajprint.app.utils.IppClient
 import com.ajprint.app.utils.UniversalRasterEncoder
 import com.ajprint.app.printing.core.IppPrintFormatSelector
 import com.ajprint.app.printing.core.PrintFormat
+import com.ajprint.app.printing.core.RenderTarget
+import com.ajprint.app.printing.core.PrintColorMode
+import com.ajprint.app.printing.encoders.DefaultEncoderRegistry
+import com.ajprint.app.printing.encoders.BitmapListDocumentSource
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.net.HttpURLConnection
@@ -61,6 +65,7 @@ class WifiPrintEngine(private val context: Context) {
     }
 
     private val nsdManager by lazy { context.getSystemService(Context.NSD_SERVICE) as NsdManager }
+    private val encoderRegistry by lazy { DefaultEncoderRegistry.create() }
     private val discoveryListeners = mutableListOf<NsdManager.DiscoveryListener>()
     private val discoveredKeys = mutableSetOf<String>()
 
@@ -188,7 +193,7 @@ class WifiPrintEngine(private val context: Context) {
                         if (isColor && caps.colorSupported != true) {
                             throw IllegalStateException("यह IPP प्रिंटर Color Printing सपोर्ट नहीं बताता")
                         }
-                        val selectedFormat = IppPrintFormatSelector.select(profile, bitmaps.size, preferColor = isColor)
+                        val selectedFormat = IppPrintFormatSelector.select(profile, bitmaps.size, preferColor = isColor, registry = encoderRegistry)
                             ?: throw IllegalStateException(
                                 "इस IPP प्रिंटर के लिए AJ Print का कोई लागू Encoder उपलब्ध नहीं है। " +
                                     "समर्थित फॉर्मेट: " +
@@ -205,9 +210,14 @@ class WifiPrintEngine(private val context: Context) {
                                 .map { PrintFormat.normalizeMimeType(it) }
                         } ?: throw IllegalStateException("चुना गया प्रिंट फॉर्मेट अब उपलब्ध नहीं है")
                         when (selectedFormat) {
-                            PrintFormat.PCL5 -> submitIppDocument(
-                                ipAddress, port, resource, bytes, advertisedMime, secure, settings
-                            )
+                            PrintFormat.PCL5, PrintFormat.URF, PrintFormat.PWG_RASTER, PrintFormat.POSTSCRIPT -> {
+                                val payload = encodeRegisteredFormat(
+                                    selectedFormat, bitmaps, profile,
+                                    if (selectedFormat == PrintFormat.POSTSCRIPT) settings.copy(isColor = false) else settings,
+                                    isColor && selectedFormat != PrintFormat.POSTSCRIPT
+                                )
+                                submitIppDocument(ipAddress, port, resource, payload, advertisedMime, secure, settings)
+                            }
                             PrintFormat.PDF -> submitIppDocument(
                                 ipAddress, port, resource,
                                 originalPdfBytes ?: createPdfDocument(bitmaps, isColor),
@@ -223,55 +233,6 @@ class WifiPrintEngine(private val context: Context) {
                                 encodeBitmap(bitmaps.single(), Bitmap.CompressFormat.PNG, isColor),
                                 advertisedMime, secure, settings
                             )
-                            PrintFormat.URF -> {
-                                val source = com.ajprint.app.printing.encoders.BitmapListDocumentSource(bitmaps)
-                                try {
-                                    val encoder = com.ajprint.app.printing.encoders.UrfRasterEncoder()
-                                    val payload = ByteArrayOutputStream()
-                                    encoder.encode(
-                                        source, profile, settings,
-                                        com.ajprint.app.printing.core.RenderTarget(
-                                            settings.targetDpi, settings.targetDpi,
-                                            if (isColor) com.ajprint.app.printing.core.PrintColorMode.COLOR
-                                            else com.ajprint.app.printing.core.PrintColorMode.GRAYSCALE
-                                        ),
-                                        payload
-                                    )
-                                    submitIppDocument(ipAddress, port, resource, payload.toByteArray(), advertisedMime, secure, settings)
-                                } finally { source.close() }
-                            }
-                            PrintFormat.PWG_RASTER -> {
-                                val source = com.ajprint.app.printing.encoders.BitmapListDocumentSource(bitmaps)
-                                try {
-                                    val encoder = com.ajprint.app.printing.encoders.PwgRasterEncoder()
-                                    val payload = ByteArrayOutputStream()
-                                    encoder.encode(
-                                        source, profile,
-                                        settings,
-                                        com.ajprint.app.printing.core.RenderTarget(
-                                            settings.targetDpi, settings.targetDpi,
-                                            if (isColor) com.ajprint.app.printing.core.PrintColorMode.COLOR
-                                            else com.ajprint.app.printing.core.PrintColorMode.GRAYSCALE
-                                        ),
-                                        payload
-                                    )
-                                    submitIppDocument(ipAddress, port, resource, payload.toByteArray(), advertisedMime, secure, settings)
-                                } finally { source.close() }
-                            }
-                            PrintFormat.POSTSCRIPT -> {
-                                val source = com.ajprint.app.printing.encoders.BitmapListDocumentSource(bitmaps)
-                                try {
-                                    val encoder = com.ajprint.app.printing.encoders.PostScriptEncoder()
-                                    val payload = ByteArrayOutputStream()
-                                    encoder.encode(
-                                        source, profile,
-                                        settings.copy(isColor = false),
-                                        com.ajprint.app.printing.core.RenderTarget(settings.targetDpi, settings.targetDpi, com.ajprint.app.printing.core.PrintColorMode.GRAYSCALE),
-                                        payload
-                                    )
-                                    submitIppDocument(ipAddress, port, resource, payload.toByteArray(), advertisedMime, secure, settings)
-                                } finally { source.close() }
-                            }
                             else -> throw IllegalStateException(
                                 "AJ Print में ${selectedFormat.displayName} का वास्तविक Encoder अभी उपलब्ध नहीं है"
                             )
@@ -289,6 +250,26 @@ class WifiPrintEngine(private val context: Context) {
                 onDone(false, e.message)
             }
         }.apply { name = "AJ-WiFi-Print"; isDaemon = true; start() }
+    }
+
+    private fun encodeRegisteredFormat(
+        format: PrintFormat,
+        bitmaps: List<Bitmap>,
+        profile: com.ajprint.app.printing.core.PrinterCapabilityProfile,
+        settings: PrintJobSettings,
+        isColor: Boolean
+    ): ByteArray {
+        val encoder = encoderRegistry.get(format)
+            ?: throw IllegalStateException("AJ Print में encoder registered नहीं है")
+        if (!encoder.canEncodeFor(profile)) throw IllegalStateException("Printer capabilities do not confirm ${format.displayName} support")
+        val source = BitmapListDocumentSource(bitmaps)
+        try {
+            val target = RenderTarget(settings.targetDpi, settings.targetDpi,
+                if (isColor) PrintColorMode.COLOR else PrintColorMode.GRAYSCALE)
+            val output = ByteArrayOutputStream()
+            encoder.encode(source, profile, settings, target, output)
+            return output.toByteArray()
+        } finally { source.close() }
     }
 
     private fun submitIppDocument(
