@@ -3,6 +3,9 @@ package com.ajprint.app.printing.documents
 import com.ajprint.app.printing.core.UnsupportedPrintFormatException
 import org.junit.Assert.assertArrayEquals
 import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.util.zip.Deflater
+import java.util.zip.DeflaterOutputStream
 
 class TiffStripDecoderTest {
     @Test fun decodesUncompressedStrip() {
@@ -21,6 +24,22 @@ class TiffStripDecoderTest {
         assertArrayEquals(byteArrayOf(10, 20, 30, 11, 22, 33), data)
     }
 
+
+    @Test fun decodesZlibWrappedTiffDeflate() {
+        val original = "TIFF Deflate data".toByteArray()
+        assertArrayEquals(original, TiffStripDecoder.decode(8, deflate(original, nowrap = false), original.size))
+    }
+
+    @Test fun decodesRawLegacyTiffDeflate() {
+        val original = "legacy TIFF Deflate".toByteArray()
+        assertArrayEquals(original, TiffStripDecoder.decode(32946, deflate(original, nowrap = true), original.size))
+    }
+
+    private fun deflate(input: ByteArray, nowrap: Boolean): ByteArray {
+        val output = ByteArrayOutputStream()
+        DeflaterOutputStream(output, Deflater(Deflater.DEFAULT_COMPRESSION, nowrap)).use { it.write(input) }
+        return output.toByteArray()
+    }
 
     @Test fun decodesPackBitsLiteralAndRepeatRuns() {
         val encoded = byteArrayOf(1, 'A'.code.toByte(), 'B'.code.toByte(), 0xFF.toByte(), 'C'.code.toByte(), 0, 'D'.code.toByte())
