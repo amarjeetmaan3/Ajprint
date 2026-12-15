@@ -188,6 +188,12 @@ class WifiPrintEngine(private val context: Context) {
                                     "समर्थित फॉर्मेट: " +
                                     caps.documentFormats.joinToString().ifBlank { "जानकारी उपलब्ध नहीं" }
                             )
+                        if (isColor && selectedFormat == PrintFormat.PCL5) {
+                            throw IllegalStateException(
+                                "इस प्रिंटर पर Color Printing के लिए कोई लागू Color Encoder उपलब्ध नहीं है। " +
+                                    "PDF/JPEG/PNG Color सपोर्ट चाहिए।"
+                            )
+                        }
                         val advertisedMime = caps.documentFormats.firstOrNull {
                             PrintFormat.normalizeMimeType(it) in selectedFormat.mimeTypes
                                 .map { PrintFormat.normalizeMimeType(it) }
