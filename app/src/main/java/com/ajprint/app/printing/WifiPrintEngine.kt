@@ -261,6 +261,9 @@ class WifiPrintEngine(private val context: Context) {
 
     /** Encode RAW/LPD only in the PDL explicitly selected for this printer. */
     private fun encodeRawPdl(bitmaps: List<Bitmap>, language: String, settings: PrintJobSettings): ByteArray {
+        if (settings.isColor) {
+            throw IllegalStateException("चुने गए RAW/LPD PDL encoders अभी monochrome हैं। Color के लिए समर्थित IPP PDF/JPEG/PNG printer चुनें।")
+        }
         val format = when (language.uppercase()) {
             "PCL5", "PCL 5" -> PrintFormat.PCL5
             "ESC/POS" -> PrintFormat.ESC_POS
