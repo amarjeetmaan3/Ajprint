@@ -122,7 +122,7 @@ class AjPrintService : PrintService() {
                             val capabilities = PrinterCapabilitiesInfo.Builder(id)
                                 .addMediaSize(PrintAttributes.MediaSize.ISO_A4, true)
                                 .addMediaSize(PrintAttributes.MediaSize.NA_LETTER, false)
-                                .addResolution(PrintAttributes.Resolution("300dpi", "300dpi", 300, 300), true)
+                                .addResolution(PrintAttributes.Resolution("150dpi", "150dpi", 150, 150), true)
                                 .setColorModes(PrintAttributes.COLOR_MODE_MONOCHROME, PrintAttributes.COLOR_MODE_MONOCHROME)
                                 .setDuplexModes(PrintAttributes.DUPLEX_MODE_NONE, PrintAttributes.DUPLEX_MODE_NONE)
                                 .build()

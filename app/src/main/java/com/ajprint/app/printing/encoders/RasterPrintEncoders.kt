@@ -43,6 +43,7 @@ class Pcl5RasterPrintEncoder : PrintEncoder {
     override fun encode(document: PrintDocumentSource, capabilities: PrinterCapabilityProfile,
         settings: PrintJobSettings, target: RenderTarget, output: OutputStream) {
         if (!canEncodeFor(capabilities)) throw UnsupportedPrintFormatException("Printer does not advertise PCL 5")
+        require(target.dpiX == target.dpiY) { "PCL 5 raster currently requires square DPI; requested ${target.dpiX}x${target.dpiY}" }
         require(document.pageCount in 1..1000)
         for (index in 0 until document.pageCount) {
             val bitmap = document.renderPage(index, target)
