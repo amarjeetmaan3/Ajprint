@@ -32,25 +32,27 @@ jobs:
           gradle-version: "8.6"
 
       - name: Prepare persistent AJPrint signing key
+        id: signing
         if: github.event_name != 'pull_request'
         shell: bash
         env:
-          AJPRINT_KEYSTORE_BASE64: ${{ secrets.AJPRINT_KEYSTORE_BASE64 }}
-          AJPRINT_STORE_PASSWORD: ${{ secrets.AJPRINT_STORE_PASSWORD }}
-          AJPRINT_KEY_PASSWORD: ${{ secrets.AJPRINT_KEY_PASSWORD }}
+          AJPRINT_KEYSTORE_BASE64: \${{ secrets.AJPRINT_KEYSTORE_BASE64 }}
+          AJPRINT_STORE_PASSWORD: \${{ secrets.AJPRINT_STORE_PASSWORD }}
+          AJPRINT_KEY_PASSWORD: \${{ secrets.AJPRINT_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          # Prefer the protected Actions secret if configured; otherwise use the
-          # existing keystore in this PRIVATE repository to preserve the current key.
-          if [ -n "${AJPRINT_KEYSTORE_BASE64:-}" ]; then
+          if [ -n "\${AJPRINT_KEYSTORE_BASE64:-}" ]; then
             printf '%s' "$AJPRINT_KEYSTORE_BASE64" | base64 --decode > app/ajprint.jks
           fi
-          test -s app/ajprint.jks || { echo "AJPrint signing keystore is missing."; exit 1; }
-          test -n "${AJPRINT_STORE_PASSWORD:-}" || { echo "Missing Actions secret AJPRINT_STORE_PASSWORD."; exit 1; }
-          test -n "${AJPRINT_KEY_PASSWORD:-}" || { echo "Missing Actions secret AJPRINT_KEY_PASSWORD."; exit 1; }
-          echo "Persistent signing key is present; secret values are not printed."
+          if [ -s app/ajprint.jks ] && [ -n "\${AJPRINT_STORE_PASSWORD:-}" ] && [ -n "\${AJPRINT_KEY_PASSWORD:-}" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+            echo "Persistent signing key is ready."
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Persistent signing credentials are unavailable. CI will build a debug-signed test APK and skip release publishing."
+          fi
 
-      - name: Build signed universal APK
+      - name: Build universal test APK (persistent signing when configured)
         shell: bash
         env:
           AJPRINT_STORE_PASSWORD: ${{ secrets.AJPRINT_STORE_PASSWORD }}
@@ -90,7 +92,7 @@ jobs:
           retention-days: 14
 
       - name: Check AJ Updates publishing token
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.signing.outputs.available == 'true'
         env:
           AJUPDATES_TOKEN: ${{ secrets.AJUPDATES_TOKEN }}
         run: |
@@ -100,7 +102,7 @@ jobs:
           fi
 
       - name: Publish APK to shared public AJ Updates
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.signing.outputs.available == 'true'
         uses: softprops/action-gh-release@v2
         with:
           repository: amarjeetmaan3/Ajupdates
@@ -112,7 +114,7 @@ jobs:
           fail_on_unmatched_files: true
 
       - name: Publish AJPrint update manifest
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.signing.outputs.available == 'true'
         uses: actions/github-script@v7
         env:
           VERSION_CODE: ${{ github.run_number }}
