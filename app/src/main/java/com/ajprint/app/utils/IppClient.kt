@@ -5,6 +5,7 @@ import java.io.DataOutputStream
 import java.io.EOFException
 import java.net.HttpURLConnection
 import java.net.URL
+import com.ajprint.app.printing.core.PrinterCapabilityProfile
 import java.nio.charset.Charset
 
 /**
@@ -22,12 +23,39 @@ object IppClient {
         val colorSupported: Boolean = false,
         val duplexSupported: Boolean = false,
         val printerState: Int? = null,
-        val printerStateReasons: Set<String> = emptySet()
+        val printerStateReasons: Set<String> = emptySet(),
+        val compressionFormats: Set<String> = emptySet(),
+        val ippVersions: Set<String> = emptySet()
     ) {
-        val supportsPcl: Boolean
+        /** PCL 5 is deliberately detected separately from PCL XL/PCL 6. */
+        val supportsPcl5: Boolean
             get() = documentFormats.any {
-                it.contains("pcl", ignoreCase = true) || it.contains("pclxl", ignoreCase = true)
+                it.equals("application/vnd.hp-pcl", ignoreCase = true) ||
+                    it.equals("application/pcl", ignoreCase = true)
             }
+
+        val supportsPclXl: Boolean
+            get() = documentFormats.any {
+                it.equals("application/vnd.hp-pclxl", ignoreCase = true) ||
+                    it.equals("application/vnd.hp-pcl-xl", ignoreCase = true)
+            }
+
+        /** Backwards-compatible alias: this means PCL 5 only, never PCL XL. */
+        val supportsPcl: Boolean
+            get() = supportsPcl5
+
+        fun toCapabilityProfile() = PrinterCapabilityProfile(
+            printerName = printerName,
+            makeAndModel = makeAndModel,
+            documentFormats = documentFormats,
+            mediaSizes = mediaSizes,
+            resolutions = resolutions,
+            compressionFormats = compressionFormats,
+            colorSupported = colorSupported,
+            duplexSupported = duplexSupported,
+            printerState = printerState,
+            printerStateReasons = printerStateReasons
+        )
 
         val supportsPdf: Boolean
             get() = documentFormats.any { it.equals("application/pdf", ignoreCase = true) }
@@ -61,7 +89,8 @@ object IppClient {
             features += if (colorSupported) "Color" else "Monochrome/unknown"
             if (duplexSupported) features += "Duplex"
             if (supportsPdf) features += "PDF"
-            if (supportsPcl) features += "PCL"
+            if (supportsPcl5) features += "PCL 5"
+            if (supportsPclXl) features += "PCL XL"
             if (supportsPostScript) features += "PostScript"
             if (supportsPwgRaster) features += "PWG Raster"
             if (supportsUrf) features += "URF/AirPrint"
@@ -162,7 +191,9 @@ object IppClient {
             "color-supported",
             "sides-supported",
             "printer-state",
-            "printer-state-reasons"
+            "printer-state-reasons",
+            "compression-supported",
+            "ipp-versions-supported"
         ).forEach { writeAttribute(out, TAG_KEYWORD, "requested-attributes", it) }
         out.writeByte(TAG_END_ATTRIBUTES)
         out.flush()
@@ -262,7 +293,9 @@ object IppClient {
                 it.equals("two-sided-long-edge", true) || it.equals("two-sided-short-edge", true)
             },
             printerState = values(attrs, "printer-state").firstOrNull()?.toIntOrNull(),
-            printerStateReasons = values(attrs, "printer-state-reasons").toSet()
+            printerStateReasons = values(attrs, "printer-state-reasons").toSet(),
+            compressionFormats = values(attrs, "compression-supported").toSet(),
+            ippVersions = values(attrs, "ipp-versions-supported").toSet()
         )
     }
 }
