@@ -60,7 +60,8 @@ class PrintPreviewActivity : BaseActivity() {
                     data.getStringExtra("PRINTER_IP") ?: "",
                     data.getIntExtra("PRINTER_PORT", 9100),
                     data.getStringExtra("PRINTER_TRANSPORT") ?: "AUTO",
-                    data.getStringExtra("PRINTER_RESOURCE") ?: "/ipp/print"
+                    data.getStringExtra("PRINTER_RESOURCE") ?: "/ipp/print",
+                    data.getStringExtra("PRINTER_PDL_LANGUAGE")
                 )
                 "BLUETOOTH" -> PrinterPrefs.saveBluetoothPrinter(
                     this,
@@ -504,7 +505,8 @@ class PrintPreviewActivity : BaseActivity() {
                 }
                 WifiPrintEngine(this).printBitmaps(
                     bitmaps, ip, port, transport, PrinterPrefs.getResource(this), settings.isColor, settings,
-                    if (canSendOriginalPdfUnchanged()) originalPdfBytes else null
+                    if (canSendOriginalPdfUnchanged()) originalPdfBytes else null,
+                    rawPdlLanguage = PrinterPrefs.getPdlLanguage(this)
                 ) { success, error -> showResult(success, error) }
             }
             "BLUETOOTH" -> {
