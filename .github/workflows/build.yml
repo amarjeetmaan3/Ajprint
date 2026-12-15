@@ -59,7 +59,7 @@ jobs:
           AJPRINT_KEYSTORE_PATH: app/ajprint.jks
         run: |
           set -euo pipefail
-          gradle --no-daemon clean assembleDebug -PVERSION_CODE=${{ github.run_number }}
+          gradle --no-daemon clean testDebugUnitTest assembleDebug -PVERSION_CODE=${{ github.run_number }}
 
       - name: Verify APK and native ABI support
         shell: bash
