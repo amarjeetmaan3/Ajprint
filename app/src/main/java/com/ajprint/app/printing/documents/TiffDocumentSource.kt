@@ -13,8 +13,8 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /**
- * Bounded baseline TIFF decoder for uncompressed chunky grayscale, bilevel and
- * RGB documents. Compressed TIFF (LZW, JPEG, fax/CCITT, PackBits) is rejected
+ * Bounded baseline TIFF decoder for chunky grayscale, bilevel and RGB documents.
+ * Supports uncompressed and PackBits strips; other compression schemes are rejected
  * explicitly rather than being misread as pixels.
  */
 class TiffDocumentSource private constructor(
@@ -121,21 +121,23 @@ class TiffDocumentSource private constructor(
                 throw UnsupportedPrintFormatException("TIFF page dimensions exceed safe limits")
             }
             val compression = one(259, 1)
-            if (compression != 1L) throw UnsupportedPrintFormatException("Compressed TIFF is not supported yet (compression=$compression)")
+            if (compression !in setOf(1L, 32773L)) throw UnsupportedPrintFormatException("Unsupported TIFF compression=$compression (supported: none, PackBits)")
             val samples = one(277, 1).toInt()
             val bits = tags[258] ?: longArrayOf(1)
             val bitsPerSample = bits.firstOrNull()?.toInt() ?: 1
             if (bits.any { it.toInt() != bitsPerSample } || bitsPerSample !in setOf(1, 8)) {
                 throw UnsupportedPrintFormatException("TIFF supports only uniform 1-bit or 8-bit samples")
             }
-            if (samples !in 1..3 || (samples == 3 && bitsPerSample != 8)) {
+            if (samples !in 1..3 || (samples == 3 && bitsPerSample != 8) || (photoIsRgb(one(262, 1).toInt()) && samples != 3)) {
                 throw UnsupportedPrintFormatException("Unsupported TIFF color layout")
             }
             if (one(284, 1) != 1L) throw UnsupportedPrintFormatException("Planar TIFF samples are not supported")
             val offsets = tags[273] ?: throw UnsupportedPrintFormatException("TIFF strip offsets are missing")
             val byteCounts = tags[279] ?: throw UnsupportedPrintFormatException("TIFF strip byte counts are missing")
             if (offsets.size != byteCounts.size) throw UnsupportedPrintFormatException("TIFF strip metadata is inconsistent")
-            val rowsPerStrip = one(278, height.toLong()).toInt().coerceAtLeast(1)
+            val rowsPerStripValue = one(278, height.toLong()).toInt()
+            if (rowsPerStripValue <= 0) throw UnsupportedPrintFormatException("TIFF rows-per-strip must be positive")
+            val rowsPerStrip = rowsPerStripValue
             val photo = one(262, 1).toInt()
             if (photo !in 0..1 && photo != 2) throw UnsupportedPrintFormatException("Unsupported TIFF photometric interpretation")
             val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -148,20 +150,24 @@ class TiffDocumentSource private constructor(
                         throw UnsupportedPrintFormatException("TIFF strip is outside the file")
                     }
                     val rowCount = minOf(rowsPerStrip, height - rowBase)
+                    if (rowCount <= 0) throw UnsupportedPrintFormatException("TIFF contains extra strips beyond the image height")
                     val rowBytes = if (bitsPerSample == 1) (width + 7) / 8 else width * samples
-                    if (length < rowBytes.toLong() * rowCount) throw UnsupportedPrintFormatException("TIFF strip is truncated")
+                    val expectedBytes = rowBytes.toLong() * rowCount
+                    if (expectedBytes > Int.MAX_VALUE) throw UnsupportedPrintFormatException("TIFF strip is too large")
+                    val stripInput = bytes.copyOfRange(start, start + length)
+                    val stripData = TiffStripDecoder.decode(compression.toInt(), stripInput, expectedBytes.toInt())
                     val pixels = IntArray(width * rowCount)
                     for (y in 0 until rowCount) for (x in 0 until width) {
                         val pixel = if (bitsPerSample == 1) {
-                            val bit = (bytes[start + y * rowBytes + x / 8].toInt() ushr (7 - x % 8)) and 1
+                            val bit = (stripData[y * rowBytes + x / 8].toInt() ushr (7 - x % 8)) and 1
                             val v = if (photo == 0) if (bit == 0) 255 else 0 else if (bit == 1) 255 else 0
                             Color.rgb(v, v, v)
                         } else if (samples == 1) {
-                            val v0 = bytes[start + y * rowBytes + x].toInt() and 0xFF
+                            val v0 = stripData[y * rowBytes + x].toInt() and 0xFF
                             val v = if (photo == 0) 255 - v0 else v0
                             Color.rgb(v, v, v)
                         } else {
-                            val p = start + y * rowBytes + x * 3
+                            val p = y * rowBytes + x * 3
                             Color.rgb(bytes[p].toInt() and 0xFF, bytes[p + 1].toInt() and 0xFF, bytes[p + 2].toInt() and 0xFF)
                         }
                         pixels[y * width + x] = pixel
@@ -176,6 +182,8 @@ class TiffDocumentSource private constructor(
                 throw e
             }
         }
+        private fun photoIsRgb(value: Int): Boolean = value == 2
+
         private fun u16(offset: Int): Int {
             if (offset < 0 || offset + 2 > bytes.size) throw UnsupportedPrintFormatException("TIFF offset is invalid")
             return view.getShort(offset).toInt() and 0xFFFF
@@ -184,5 +192,54 @@ class TiffDocumentSource private constructor(
             if (offset < 0 || offset + 4 > bytes.size) throw UnsupportedPrintFormatException("TIFF offset is invalid")
             return view.getInt(offset).toLong() and 0xFFFFFFFFL
         }
+    }
+}
+
+
+/** TIFF compression 1 (none) and 32773 (PackBits) strip decoder. */
+internal object TiffStripDecoder {
+    fun decode(compression: Int, input: ByteArray, expectedSize: Int): ByteArray {
+        require(expectedSize >= 0)
+        return when (compression) {
+            1 -> {
+                if (input.size < expectedSize) throw UnsupportedPrintFormatException("TIFF strip is truncated")
+                input.copyOf(expectedSize)
+            }
+            32773 -> decodePackBits(input, expectedSize)
+            else -> throw UnsupportedPrintFormatException("Unsupported TIFF compression=$compression")
+        }
+    }
+
+    private fun decodePackBits(input: ByteArray, expectedSize: Int): ByteArray {
+        val output = ByteArray(expectedSize)
+        var source = 0
+        var target = 0
+        while (source < input.size && target < expectedSize) {
+            val control = input[source++].toInt()
+            when {
+                control in 0..127 -> {
+                    val count = control + 1
+                    if (source + count > input.size || target + count > expectedSize) {
+                        throw UnsupportedPrintFormatException("Invalid PackBits literal run")
+                    }
+                    input.copyInto(output, target, source, source + count)
+                    source += count
+                    target += count
+                }
+                control in -127..-1 -> {
+                    val count = 1 - control
+                    if (source >= input.size || target + count > expectedSize) {
+                        throw UnsupportedPrintFormatException("Invalid PackBits repeat run")
+                    }
+                    output.fill(input[source++], target, target + count)
+                    target += count
+                }
+                else -> Unit // -128 is a no-op per PackBits.
+            }
+        }
+        if (target != expectedSize) {
+            throw UnsupportedPrintFormatException("PackBits strip decoded $target bytes; expected $expectedSize")
+        }
+        return output
     }
 }
