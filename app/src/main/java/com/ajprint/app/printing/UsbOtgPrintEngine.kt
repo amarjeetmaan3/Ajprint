@@ -115,8 +115,7 @@ class UsbOtgPrintEngine(private val context: Context) {
                 )
                 val registry = DefaultEncoderRegistry.create()
                 val encoder = registry.select(profile, preference)
-                    ?: if (deviceId.isNullOrBlank()) registry.get(PrintFormat.PCL5)
-                    else throw IllegalStateException("USB प्रिंटर का समर्थित command language पहचान नहीं पाया; सुरक्षित रूप से print रोक दिया गया")
+                    ?: throw IllegalStateException("USB प्रिंटर का समर्थित command language पहचान नहीं पाया; सुरक्षित रूप से print रोक दिया गया")
                 val source = BitmapListDocumentSource(bitmaps)
                 try {
                     val payload = ByteArrayOutputStream()
