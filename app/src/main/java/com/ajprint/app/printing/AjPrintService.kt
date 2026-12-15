@@ -16,12 +16,14 @@ import android.os.Handler
 import android.os.Looper
 import com.ajprint.app.utils.EscPosHelper
 import com.ajprint.app.utils.PdfRenderHelper
+import java.net.InetSocketAddress
 import java.net.Socket
 import java.nio.charset.StandardCharsets
 
 /**
- * Android system Print Service. Supports network printers advertising raw PDL
- * and accepting PCL raster over TCP. This is not a universal driver for every printer.
+ * Android system Print Service. It advertises only DNS-SD printers whose
+ * command-set TXT record explicitly identifies PCL 5. PDL discovery alone
+ * does not identify a wire language and is not enough to safely send a job.
  */
 class AjPrintService : PrintService() {
     override fun onCreatePrinterDiscoverySession(): PrinterDiscoverySession = AjPrinterDiscoverySession()
@@ -46,8 +48,9 @@ class AjPrintService : PrintService() {
                     pfd.close()
                 }
                 if (bitmaps.isEmpty()) throw IllegalStateException("Document has no printable pages")
-                Socket(endpoint.first, endpoint.second).use { socket ->
-                    socket.soTimeout = 15000
+                Socket().use { socket ->
+                    socket.connect(InetSocketAddress(endpoint.first, endpoint.second), CONNECT_TIMEOUT_MS)
+                    socket.soTimeout = READ_TIMEOUT_MS
                     socket.getOutputStream().use { output ->
                         bitmaps.forEach { bitmap -> output.write(EscPosHelper.bitmapToPclRaster(bitmap)) }
                         output.flush()
@@ -56,11 +59,15 @@ class AjPrintService : PrintService() {
                 Handler(Looper.getMainLooper()).post { if (!printJob.isCancelled) printJob.complete() }
             } catch (e: Exception) {
                 Log.e(TAG, "System print job failed", e)
-                Handler(Looper.getMainLooper()).post { if (!printJob.isCancelled && !printJob.isCompleted) printJob.fail(e.message ?: "Printing failed. Check printer protocol and connection.") }
+                Handler(Looper.getMainLooper()).post {
+                    if (!printJob.isCancelled && !printJob.isCompleted) {
+                        printJob.fail(e.message ?: "Printing failed. Check printer protocol and connection.")
+                    }
+                }
             } finally {
                 bitmaps.forEach { if (!it.isRecycled) it.recycle() }
             }
-        }.start()
+        }.apply { name = "AJ-System-Print"; isDaemon = true; start() }
     }
 
     override fun onRequestCancelPrintJob(printJob: PrintJob) {
@@ -88,7 +95,7 @@ class AjPrintService : PrintService() {
             val current = object : NsdManager.DiscoveryListener {
                 override fun onDiscoveryStarted(serviceType: String) {}
                 override fun onServiceFound(service: NsdServiceInfo) {
-                    if (service.serviceType != "_pdl-datastream._tcp.") return
+                    if (service.serviceType != PDL_SERVICE_TYPE) return
                     manager.resolveService(service, object : NsdManager.ResolveListener {
                         override fun onResolveFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
                             Log.w(TAG, "Printer resolve failed: $errorCode")
@@ -97,6 +104,15 @@ class AjPrintService : PrintService() {
                         override fun onServiceResolved(info: NsdServiceInfo) {
                             val host = info.host?.hostAddress ?: return
                             if (info.port !in 1..65535) return
+                            val commandSet = info.attributes[COMMAND_SET_ATTRIBUTE]
+                                ?.toString(StandardCharsets.UTF_8)
+                                ?.trim()
+                                .orEmpty()
+                            // PCL XL is not PCL 5. Never send PCL 5 raster to a PCL XL-only device.
+                            if (!supportsPcl5(commandSet)) {
+                                Log.i(TAG, "Skipping ${info.serviceName}: unsupported or unknown command set '$commandSet'")
+                                return
+                            }
                             val localId = Base64.encodeToString(
                                 "$host|${info.port}".toByteArray(StandardCharsets.UTF_8),
                                 Base64.NO_WRAP
@@ -112,7 +128,7 @@ class AjPrintService : PrintService() {
                                 .build()
                             val printer = PrinterInfo.Builder(
                                 id,
-                                info.serviceName.ifBlank { "Network Printer ($host)" },
+                                "${info.serviceName.ifBlank { "Network Printer ($host)" }} (PCL 5)",
                                 PrinterInfo.STATUS_IDLE
                             ).setCapabilities(capabilities).build()
                             addPrinters(listOf(printer))
@@ -132,7 +148,7 @@ class AjPrintService : PrintService() {
             }
             listener = current
             try {
-                manager.discoverServices("_pdl-datastream._tcp.", NsdManager.PROTOCOL_DNS_SD, current)
+                manager.discoverServices(PDL_SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, current)
             } catch (e: Exception) {
                 discovering = false
                 Log.e(TAG, "Could not start discovery", e)
@@ -153,5 +169,20 @@ class AjPrintService : PrintService() {
 
     companion object {
         private const val TAG = "AJ_PRINT_SERVICE"
+        private const val PDL_SERVICE_TYPE = "_pdl-datastream._tcp."
+        private const val COMMAND_SET_ATTRIBUTE = "cmd"
+        private const val CONNECT_TIMEOUT_MS = 8000
+        private const val READ_TIMEOUT_MS = 15000
+
+        internal fun supportsPcl5(commandSet: String): Boolean {
+            if (commandSet.isBlank()) return false
+            val normalized = commandSet.uppercase()
+                .replace("PCL XL", "PCLXL")
+                .replace("PCL-XL", "PCLXL")
+                .replace("PCL 5", "PCL5")
+            if ("PCLXL" in normalized) return false
+            val tokens = normalized.split(Regex("[,;\\s]+"))
+            return tokens.any { it == "PCL" || it == "PCL5" || it == "PCL5E" || it == "PCL5C" }
+        }
     }
 }
