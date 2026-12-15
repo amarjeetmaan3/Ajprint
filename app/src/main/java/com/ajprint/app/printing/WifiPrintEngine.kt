@@ -182,6 +182,9 @@ class WifiPrintEngine(private val context: Context) {
                         val caps = query.capabilities
                             ?: throw IllegalStateException(query.error ?: "IPP printer capabilities could not be read")
                         val profile = caps.toCapabilityProfile()
+                        if (isColor && caps.colorSupported != true) {
+                            throw IllegalStateException("यह IPP प्रिंटर Color Printing सपोर्ट नहीं बताता")
+                        }
                         val selectedFormat = IppPrintFormatSelector.select(profile, bitmaps.size, preferColor = isColor)
                             ?: throw IllegalStateException(
                                 "इस IPP प्रिंटर के लिए AJ Print का कोई लागू Encoder उपलब्ध नहीं है। " +
