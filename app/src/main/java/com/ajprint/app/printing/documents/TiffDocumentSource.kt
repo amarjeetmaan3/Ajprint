@@ -122,6 +122,8 @@ class TiffDocumentSource private constructor(
             }
             val compression = one(259, 1)
             if (compression !in setOf(1L, 5L, 32773L)) throw UnsupportedPrintFormatException("Unsupported TIFF compression=$compression (supported: none, LZW, PackBits)")
+            val predictor = one(317, 1).toInt()
+            if (predictor !in setOf(1, 2)) throw UnsupportedPrintFormatException("Unsupported TIFF predictor=$predictor")
             val samples = one(277, 1).toInt()
             val bits = tags[258] ?: longArrayOf(1)
             val bitsPerSample = bits.firstOrNull()?.toInt() ?: 1
@@ -130,6 +132,9 @@ class TiffDocumentSource private constructor(
             }
             if (samples !in 1..3 || (samples == 3 && bitsPerSample != 8) || (photoIsRgb(one(262, 1).toInt()) && samples != 3)) {
                 throw UnsupportedPrintFormatException("Unsupported TIFF color layout")
+            }
+            if (predictor == 2 && bitsPerSample != 8) {
+                throw UnsupportedPrintFormatException("TIFF horizontal predictor currently requires 8-bit samples")
             }
             if (one(284, 1) != 1L) throw UnsupportedPrintFormatException("Planar TIFF samples are not supported")
             val offsets = tags[273] ?: throw UnsupportedPrintFormatException("TIFF strip offsets are missing")
@@ -156,6 +161,7 @@ class TiffDocumentSource private constructor(
                     if (expectedBytes > Int.MAX_VALUE) throw UnsupportedPrintFormatException("TIFF strip is too large")
                     val stripInput = bytes.copyOfRange(start, start + length)
                     val stripData = TiffStripDecoder.decode(compression.toInt(), stripInput, expectedBytes.toInt())
+                    if (predictor == 2) TiffStripDecoder.applyHorizontalPredictor(stripData, rowBytes, rowCount, samples)
                     val pixels = IntArray(width * rowCount)
                     for (y in 0 until rowCount) for (x in 0 until width) {
                         val pixel = if (bitsPerSample == 1) {
@@ -198,6 +204,20 @@ class TiffDocumentSource private constructor(
 
 /** TIFF compression 1 (none) and 32773 (PackBits) strip decoder. */
 internal object TiffStripDecoder {
+    /** Reverse TIFF Predictor 2 after decompression; byte arithmetic wraps modulo 256. */
+    fun applyHorizontalPredictor(data: ByteArray, rowBytes: Int, rows: Int, samplesPerPixel: Int) {
+        require(rowBytes >= 0 && rows >= 0 && samplesPerPixel in 1..3)
+        require(data.size == rowBytes * rows)
+        for (row in 0 until rows) {
+            val start = row * rowBytes
+            for (index in samplesPerPixel until rowBytes) {
+                val current = data[start + index].toInt() and 0xFF
+                val previous = data[start + index - samplesPerPixel].toInt() and 0xFF
+                data[start + index] = (current + previous).toByte()
+            }
+        }
+    }
+
     fun decode(compression: Int, input: ByteArray, expectedSize: Int): ByteArray {
         require(expectedSize >= 0)
         return when (compression) {
