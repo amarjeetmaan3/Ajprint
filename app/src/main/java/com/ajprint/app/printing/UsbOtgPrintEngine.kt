@@ -77,8 +77,13 @@ class UsbOtgPrintEngine(private val context: Context) {
             Log.d(TAG, "Printer Device ID: $deviceId")
             val commandField = deviceId.orEmpty()
             val upperId = commandField.uppercase()
-            val isThermal = upperId.contains("ESC/POS") || upperId.contains("POS")
-            if (upperId.contains("PCLXL") || upperId.contains("PCL XL")) {
+            val commandSet = when {
+                upperId.contains("CMD:") -> upperId.substringAfter("CMD:").substringBefore(';')
+                upperId.contains("COMMAND SET:") -> upperId.substringAfter("COMMAND SET:").substringBefore(';')
+                else -> ""
+            }
+            val isThermal = commandSet.contains("ESC/POS") || commandSet.contains("POS")
+            if (commandSet.contains("PCLXL") || commandSet.contains("PCL XL")) {
                 throw IllegalStateException("यह USB प्रिंटर PCL XL बताता है; AJ Print में अभी PCL XL encoder उपलब्ध नहीं है")
             }
             if (isThermal) {
@@ -90,15 +95,15 @@ class UsbOtgPrintEngine(private val context: Context) {
                 }
             } else {
                 val languages = buildSet {
-                    if (upperId.contains("ZPL")) add("ZPL II")
-                    if (upperId.contains("EPL")) add("EPL2")
-                    if (upperId.contains("TSPL")) add("TSPL2")
-                    if (upperId.contains("CPCL")) add("CPCL")
-                    if (upperId.contains("ESC/P") && !upperId.contains("ESC/POS")) add("ESC/P")
-                    if (upperId.contains("PROPRINTER") || upperId.contains("PPDS")) add("IBM ProPrinter")
-                    if (upperId.contains("HP-GL/2") || upperId.contains("HPGL/2")) add("HP-GL/2")
+                    if (commandSet.contains("ZPL")) add("ZPL II")
+                    if (commandSet.contains("EPL")) add("EPL2")
+                    if (commandSet.contains("TSPL")) add("TSPL2")
+                    if (commandSet.contains("CPCL")) add("CPCL")
+                    if (commandSet.contains("ESC/P") && !commandSet.contains("ESC/POS")) add("ESC/P")
+                    if (commandSet.contains("PROPRINTER") || commandSet.contains("PPDS")) add("IBM ProPrinter")
+                    if (commandSet.contains("HP-GL/2") || commandSet.contains("HPGL/2")) add("HP-GL/2")
                 }
-                val documentFormats = if (deviceId.isNullOrBlank() || upperId.contains("PCL")) setOf("application/vnd.hp-pcl") else emptySet()
+                val documentFormats = if (deviceId.isNullOrBlank() || commandSet.contains("PCL")) setOf("application/vnd.hp-pcl") else emptySet()
                 val profile = PrinterCapabilityProfile(
                     makeAndModel = deviceId,
                     documentFormats = documentFormats,
