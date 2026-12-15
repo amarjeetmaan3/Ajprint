@@ -16,6 +16,7 @@ import android.os.Handler
 import android.os.Looper
 import com.ajprint.app.utils.EscPosHelper
 import com.ajprint.app.utils.PdfRenderHelper
+import com.ajprint.app.printing.core.PrinterLanguageDetector
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.nio.charset.StandardCharsets
@@ -174,14 +175,7 @@ class AjPrintService : PrintService() {
         private const val CONNECT_TIMEOUT_MS = 8000
         private const val READ_TIMEOUT_MS = 15000
 
-        internal fun supportsPcl5(commandSet: String): Boolean {
-            if (commandSet.isBlank()) return false
-            val normalized = commandSet.uppercase()
-                .replace("PCL XL", "PCLXL")
-                .replace("PCL-XL", "PCLXL")
-                .replace("PCL 5", "PCL5")
-            val tokens = normalized.split(Regex("[,;\\s]+"))
-            return tokens.any { it == "PCL" || it == "PCL5" || it == "PCL5E" || it == "PCL5C" }
-        }
+        internal fun supportsPcl5(commandSet: String): Boolean =
+            PrinterLanguageDetector.supportsPcl5(commandSet)
     }
 }
