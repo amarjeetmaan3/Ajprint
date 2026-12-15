@@ -3,6 +3,9 @@ package com.ajprint.app.printing
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Rect
 import android.graphics.pdf.PdfDocument
 import android.net.nsd.NsdManager
@@ -10,6 +13,7 @@ import android.net.nsd.NsdServiceInfo
 import android.util.Log
 import com.ajprint.app.utils.EscPosHelper
 import com.ajprint.app.utils.IppClient
+import com.ajprint.app.utils.UniversalRasterEncoder
 import com.ajprint.app.printing.core.IppPrintFormatSelector
 import com.ajprint.app.printing.core.PrintFormat
 import java.io.ByteArrayOutputStream
@@ -163,6 +167,7 @@ class WifiPrintEngine(private val context: Context) {
         port: Int = RAW_PORT,
         transport: PrinterTransport = if (port == IPP_PORT) PrinterTransport.IPP else if (port == LPD_PORT) PrinterTransport.LPD else PrinterTransport.RAW_PDL,
         resource: String = "/ipp/print",
+        isColor: Boolean = false,
         onDone: (Boolean, String?) -> Unit
     ) {
         Thread {
@@ -177,7 +182,7 @@ class WifiPrintEngine(private val context: Context) {
                         val caps = query.capabilities
                             ?: throw IllegalStateException(query.error ?: "IPP printer capabilities could not be read")
                         val profile = caps.toCapabilityProfile()
-                        val selectedFormat = IppPrintFormatSelector.select(profile, bitmaps.size)
+                        val selectedFormat = IppPrintFormatSelector.select(profile, bitmaps.size, preferColor = isColor)
                             ?: throw IllegalStateException(
                                 "इस IPP प्रिंटर के लिए AJ Print का कोई लागू Encoder उपलब्ध नहीं है। " +
                                     "समर्थित फॉर्मेट: " +
@@ -192,16 +197,16 @@ class WifiPrintEngine(private val context: Context) {
                                 ipAddress, port, resource, bytes, advertisedMime, secure
                             )
                             PrintFormat.PDF -> submitIppDocument(
-                                ipAddress, port, resource, createPdfDocument(bitmaps), advertisedMime, secure
+                                ipAddress, port, resource, createPdfDocument(bitmaps, isColor), advertisedMime, secure
                             )
                             PrintFormat.JPEG -> submitIppDocument(
                                 ipAddress, port, resource,
-                                encodeBitmap(bitmaps.single(), Bitmap.CompressFormat.JPEG),
+                                encodeBitmap(bitmaps.single(), Bitmap.CompressFormat.JPEG, isColor),
                                 advertisedMime, secure
                             )
                             PrintFormat.PNG -> submitIppDocument(
                                 ipAddress, port, resource,
-                                encodeBitmap(bitmaps.single(), Bitmap.CompressFormat.PNG),
+                                encodeBitmap(bitmaps.single(), Bitmap.CompressFormat.PNG, isColor),
                                 advertisedMime, secure
                             )
                             else -> throw IllegalStateException(
@@ -281,17 +286,38 @@ class WifiPrintEngine(private val context: Context) {
     }
 
     /** Encodes a single-page bitmap only when the IPP printer explicitly advertises that image format. */
-    private fun encodeBitmap(bitmap: Bitmap, format: Bitmap.CompressFormat): ByteArray {
-        val output = ByteArrayOutputStream()
-        val quality = if (format == Bitmap.CompressFormat.JPEG) 95 else 100
-        if (!bitmap.compress(format, quality, output)) {
-            throw IllegalStateException("Image encoding failed")
+    private fun encodeBitmap(
+        bitmap: Bitmap,
+        format: Bitmap.CompressFormat,
+        isColor: Boolean
+    ): ByteArray {
+        val prepared = prepareColorMode(bitmap, isColor)
+        try {
+            val output = ByteArrayOutputStream()
+            val quality = if (format == Bitmap.CompressFormat.JPEG) 95 else 100
+            if (!prepared.compress(format, quality, output)) {
+                throw IllegalStateException("Image encoding failed")
+            }
+            return output.toByteArray()
+        } finally {
+            prepared.recycle()
         }
-        return output.toByteArray()
+    }
+
+    private fun prepareColorMode(bitmap: Bitmap, isColor: Boolean): Bitmap {
+        val normalized = UniversalRasterEncoder.normalizeForPrint(bitmap)
+        if (isColor) return normalized
+        val grayscale = Bitmap.createBitmap(normalized.width, normalized.height, Bitmap.Config.ARGB_8888)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
+        }
+        Canvas(grayscale).drawBitmap(normalized, 0f, 0f, paint)
+        normalized.recycle()
+        return grayscale
     }
 
     /** Creates a multipage PDF fallback while preserving each rendered page's aspect ratio. */
-    private fun createPdfDocument(bitmaps: List<Bitmap>): ByteArray {
+    private fun createPdfDocument(bitmaps: List<Bitmap>, isColor: Boolean): ByteArray {
         require(bitmaps.isNotEmpty()) { "PDF में प्रिंट करने के लिए कोई पेज नहीं है" }
         val pdf = PdfDocument()
         try {
@@ -302,7 +328,11 @@ class WifiPrintEngine(private val context: Context) {
                 val pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, index + 1).create()
                 val page = pdf.startPage(pageInfo)
                 page.canvas.drawColor(Color.WHITE)
-                page.canvas.drawBitmap(bitmap, null, Rect(0, 0, pageWidth, pageHeight), null)
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                if (!isColor) {
+                    paint.colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
+                }
+                page.canvas.drawBitmap(bitmap, null, Rect(0, 0, pageWidth, pageHeight), paint)
                 pdf.finishPage(page)
             }
             val output = ByteArrayOutputStream()
