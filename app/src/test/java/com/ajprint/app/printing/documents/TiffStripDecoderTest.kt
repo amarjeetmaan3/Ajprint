@@ -9,6 +9,19 @@ class TiffStripDecoderTest {
         assertArrayEquals(byteArrayOf(1, 2, 3), TiffStripDecoder.decode(1, byteArrayOf(1, 2, 3, 4), 3))
     }
 
+    @Test fun reversesHorizontalPredictorForGrayscaleRows() {
+        val data = byteArrayOf(10, 10, 10, 2, 3, 4)
+        TiffStripDecoder.applyHorizontalPredictor(data, rowBytes = 3, rows = 2, samplesPerPixel = 1)
+        assertArrayEquals(byteArrayOf(10, 20, 30, 2, 5, 9), data)
+    }
+
+    @Test fun reversesHorizontalPredictorForRgbPixels() {
+        val data = byteArrayOf(10, 20, 30, 1, 2, 3)
+        TiffStripDecoder.applyHorizontalPredictor(data, rowBytes = 6, rows = 1, samplesPerPixel = 3)
+        assertArrayEquals(byteArrayOf(10, 20, 30, 11, 22, 33), data)
+    }
+
+
     @Test fun decodesPackBitsLiteralAndRepeatRuns() {
         val encoded = byteArrayOf(1, 'A'.code.toByte(), 'B'.code.toByte(), 0xFF.toByte(), 'C'.code.toByte(), 0, 'D'.code.toByte())
         assertArrayEquals("ABCCD".toByteArray(), TiffStripDecoder.decode(32773, encoded, 5))
