@@ -10,6 +10,8 @@ import android.net.nsd.NsdServiceInfo
 import android.util.Log
 import com.ajprint.app.utils.EscPosHelper
 import com.ajprint.app.utils.IppClient
+import com.ajprint.app.printing.core.IppPrintFormatSelector
+import com.ajprint.app.printing.core.PrintFormat
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.net.HttpURLConnection
@@ -174,24 +176,36 @@ class WifiPrintEngine(private val context: Context) {
                         val query = IppClient.queryPrinterAttributes(ipAddress, port, resource, secure = secure)
                         val caps = query.capabilities
                             ?: throw IllegalStateException(query.error ?: "IPP printer capabilities could not be read")
-                        when {
-                            caps.supportsPcl -> submitIppDocument(
-                                ipAddress, port, resource, bytes, "application/vnd.hp-PCL", secure
+                        val profile = caps.toCapabilityProfile()
+                        val selectedFormat = IppPrintFormatSelector.select(profile, bitmaps.size)
+                            ?: throw IllegalStateException(
+                                "इस IPP प्रिंटर के लिए AJ Print का कोई लागू Encoder उपलब्ध नहीं है। " +
+                                    "समर्थित फॉर्मेट: " +
+                                    caps.documentFormats.joinToString().ifBlank { "जानकारी उपलब्ध नहीं" }
                             )
-                            caps.supportsPdf -> submitIppDocument(
-                                ipAddress, port, resource, createPdfDocument(bitmaps), "application/pdf", secure
+                        val advertisedMime = caps.documentFormats.firstOrNull {
+                            PrintFormat.normalizeMimeType(it) in selectedFormat.mimeTypes
+                                .map(PrintFormat::normalizeMimeType)
+                        } ?: throw IllegalStateException("चुना गया प्रिंट फॉर्मेट अब उपलब्ध नहीं है")
+                        when (selectedFormat) {
+                            PrintFormat.PCL5 -> submitIppDocument(
+                                ipAddress, port, resource, bytes, advertisedMime, secure
                             )
-                            caps.supportsJpeg && bitmaps.size == 1 -> submitIppDocument(
-                                ipAddress, port, resource, encodeBitmap(bitmaps.single(), Bitmap.CompressFormat.JPEG),
-                                "image/jpeg", secure
+                            PrintFormat.PDF -> submitIppDocument(
+                                ipAddress, port, resource, createPdfDocument(bitmaps), advertisedMime, secure
                             )
-                            caps.supportsPng && bitmaps.size == 1 -> submitIppDocument(
-                                ipAddress, port, resource, encodeBitmap(bitmaps.single(), Bitmap.CompressFormat.PNG),
-                                "image/png", secure
+                            PrintFormat.JPEG -> submitIppDocument(
+                                ipAddress, port, resource,
+                                encodeBitmap(bitmaps.single(), Bitmap.CompressFormat.JPEG),
+                                advertisedMime, secure
+                            )
+                            PrintFormat.PNG -> submitIppDocument(
+                                ipAddress, port, resource,
+                                encodeBitmap(bitmaps.single(), Bitmap.CompressFormat.PNG),
+                                advertisedMime, secure
                             )
                             else -> throw IllegalStateException(
-                                "IPP प्रिंटर के लिए PCL/PDF या एक-पेज JPEG/PNG सपोर्ट चाहिए। समर्थित फॉर्मेट: " +
-                                    caps.documentFormats.joinToString().ifBlank { "जानकारी उपलब्ध नहीं" }
+                                "AJ Print में ${selectedFormat.displayName} का वास्तविक Encoder अभी उपलब्ध नहीं है"
                             )
                         }
                     }
@@ -276,15 +290,19 @@ class WifiPrintEngine(private val context: Context) {
         return output.toByteArray()
     }
 
-    /** Creates a standard A4 PDF fallback for IPP printers that advertise PDF but not PCL. */
+    /** Creates a multipage PDF fallback while preserving each rendered page's aspect ratio. */
     private fun createPdfDocument(bitmaps: List<Bitmap>): ByteArray {
+        require(bitmaps.isNotEmpty()) { "PDF में प्रिंट करने के लिए कोई पेज नहीं है" }
         val pdf = PdfDocument()
         try {
             bitmaps.forEachIndexed { index, bitmap ->
-                val pageInfo = PdfDocument.PageInfo.Builder(595, 842, index + 1).create()
+                val pageWidth = 595
+                val pageHeight = (bitmap.height.toDouble() * pageWidth / bitmap.width)
+                    .toInt().coerceIn(100, 2000)
+                val pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, index + 1).create()
                 val page = pdf.startPage(pageInfo)
                 page.canvas.drawColor(Color.WHITE)
-                page.canvas.drawBitmap(bitmap, null, Rect(0, 0, 595, 842), null)
+                page.canvas.drawBitmap(bitmap, null, Rect(0, 0, pageWidth, pageHeight), null)
                 pdf.finishPage(page)
             }
             val output = ByteArrayOutputStream()
