@@ -14,6 +14,7 @@ import com.ajprint.app.utils.EscPosHelper
 import com.ajprint.app.printing.core.PrintColorMode
 import com.ajprint.app.printing.core.PrintFormat
 import com.ajprint.app.printing.core.PrinterCapabilityProfile
+import com.ajprint.app.printing.core.PrinterLanguageDetector
 import com.ajprint.app.printing.core.RenderTarget
 import com.ajprint.app.printing.encoders.BitmapListDocumentSource
 import com.ajprint.app.printing.encoders.DefaultEncoderRegistry
@@ -103,7 +104,7 @@ class UsbOtgPrintEngine(private val context: Context) {
                     if (commandSet.contains("PROPRINTER") || commandSet.contains("PPDS")) add("IBM ProPrinter")
                     if (commandSet.contains("HP-GL/2") || commandSet.contains("HPGL/2")) add("HP-GL/2")
                 }
-                val documentFormats = if (deviceId.isNullOrBlank() || commandSet.contains("PCL")) setOf("application/vnd.hp-pcl") else emptySet()
+                val documentFormats = if (PrinterLanguageDetector.supportsPcl5(commandSet)) setOf("application/vnd.hp-pcl") else emptySet()
                 val profile = PrinterCapabilityProfile(
                     makeAndModel = deviceId,
                     documentFormats = documentFormats,
