@@ -19,13 +19,27 @@ data class PrinterCapabilityProfile(
     fun advertises(format: PrintFormat): Boolean =
         format.isAdvertisedBy(documentFormats)
 
-    fun supportsResolution(dpiX: Int, dpiY: Int): Boolean =
-        resolutions.any { value ->
-            val normalized = value.lowercase().replace(" ", "")
-            normalized.startsWith("${dpiX}x${dpiY}") ||
-                (dpiX == dpiY && normalized.startsWith("${dpiX}x${dpiY}"))
+    fun supportsResolution(dpiX: Int, dpiY: Int): Boolean {
+        if (dpiX <= 0 || dpiY <= 0) return false
+        return resolutions.any { value ->
+            val normalized = value.trim().lowercase()
+                .replace(" ", "")
+                .replace("dotsperinch", "dpi")
+            val match = Regex("""^(\\d+)x(\\d+)(dpi|dpcm)?$""").matchEntire(normalized)
+                ?: return@any false
+            val x = match.groupValues[1].toIntOrNull() ?: return@any false
+            val y = match.groupValues[2].toIntOrNull() ?: return@any false
+            val units = match.groupValues[3]
+            val factor = if (units == "dpcm") 2.54 else 1.0
+            kotlin.math.round(x * factor).toInt() == dpiX &&
+                kotlin.math.round(y * factor).toInt() == dpiY
         }
+    }
 
-    fun supportsMedia(media: String): Boolean =
-        mediaSizes.any { it.equals(media, ignoreCase = true) }
+    fun supportsMedia(media: String): Boolean {
+        val requested = media.trim().lowercase().replace("_", "").replace("-", "")
+        return mediaSizes.any {
+            it.trim().lowercase().replace("_", "").replace("-", "") == requested
+        }
+    }
 }
