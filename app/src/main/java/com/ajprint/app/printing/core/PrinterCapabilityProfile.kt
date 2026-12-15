@@ -25,7 +25,7 @@ data class PrinterCapabilityProfile(
             val normalized = value.trim().lowercase()
                 .replace(" ", "")
                 .replace("dotsperinch", "dpi")
-            val match = Regex("""^(\\d+)x(\\d+)(dpi|dpcm)?$""").matchEntire(normalized)
+            val match = Regex("""^(\d+)x(\d+)(dpi|dpcm)?$""").matchEntire(normalized)
                 ?: return@any false
             val x = match.groupValues[1].toIntOrNull() ?: return@any false
             val y = match.groupValues[2].toIntOrNull() ?: return@any false
