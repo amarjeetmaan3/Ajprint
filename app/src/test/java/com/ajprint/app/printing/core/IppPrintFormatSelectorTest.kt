@@ -14,6 +14,16 @@ class IppPrintFormatSelectorTest {
     }
 
     @Test
+    fun prefersPdfForRequestedColorWhenAvailable() {
+        val profile = PrinterCapabilityProfile(
+            documentFormats = setOf("application/pdf", "application/vnd.hp-pcl"),
+            colorSupported = true
+        )
+        assertEquals(PrintFormat.PDF, IppPrintFormatSelector.select(profile, 2, preferColor = true))
+        assertEquals(PrintFormat.PCL5, IppPrintFormatSelector.select(profile, 2, preferColor = false))
+    }
+
+    @Test
     fun doesNotMistakePclXlForPcl5() {
         val profile = PrinterCapabilityProfile(
             documentFormats = setOf("application/vnd.hp-pclxl")
