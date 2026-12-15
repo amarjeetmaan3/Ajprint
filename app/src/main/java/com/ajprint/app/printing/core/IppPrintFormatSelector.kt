@@ -8,12 +8,13 @@ package com.ajprint.app.printing.core
 object IppPrintFormatSelector {
     fun select(
         capabilities: PrinterCapabilityProfile,
-        pageCount: Int
+        pageCount: Int,
+        preferColor: Boolean = capabilities.colorSupported == true
     ): PrintFormat? {
         if (pageCount <= 0) return null
         val preference = buildList {
             // Preserve color when the printer advertises color and accepts PDF.
-            if (capabilities.colorSupported == true) add(PrintFormat.PDF)
+            if (preferColor && capabilities.colorSupported == true) add(PrintFormat.PDF)
             add(PrintFormat.PCL5)
             if (capabilities.colorSupported != true) add(PrintFormat.PDF)
             if (pageCount == 1) {
