@@ -94,6 +94,9 @@ object UniversalRasterEncoder {
         val bitmap = fitWidth(source, options.maxWidthDots)
         try {
             val bytesPerRow = (bitmap.width + 7) / 8
+            require(bitmap.width.toLong() * bitmap.height <= 25_000_000L) {
+                "ESC/POS raster is too large; reduce page size or resolution"
+            }
             require(bytesPerRow <= 0xFFFF && bitmap.height <= 0xFFFF) {
                 "ESC/POS raster dimensions exceed the GS v 0 command limit"
             }
@@ -142,6 +145,9 @@ object UniversalRasterEncoder {
         val bitmap = fitWidth(source, options.maxWidthDots)
         try {
             val bytesPerRow = (bitmap.width + 7) / 8
+            require(bitmap.width.toLong() * bitmap.height <= 25_000_000L) {
+                "PCL 5 raster is too large; reduce page size or resolution"
+            }
             val output = ByteArrayOutputStream()
             output.write("\u001B*t${dpi}R".toByteArray(Charsets.US_ASCII))
             output.write("\u001B*r0F".toByteArray(Charsets.US_ASCII))
