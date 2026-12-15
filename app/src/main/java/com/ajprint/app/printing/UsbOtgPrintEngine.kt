@@ -84,7 +84,7 @@ class UsbOtgPrintEngine(private val context: Context) {
                 } else {
                     // USB printer-class devices without a readable IEEE-1284 ID retain
                     // the existing PCL 5 fallback for compatibility.
-                    EscPosHelper.bitmapToPclRaster(bitmap, dpi = 300, maxWidthDots = 4096)
+                    EscPosHelper.bitmapToPclRaster(bitmap, dpi = 150, maxWidthDots = 4096)
                 }
                 sendInChunks(connection, endpoint, data)
             }
