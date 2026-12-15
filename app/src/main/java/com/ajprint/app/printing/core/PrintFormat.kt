@@ -24,6 +24,9 @@ enum class PrintFormat(
     EPL("EPL / EPL2", emptySet()),
     TSPL("TSPL / TSPL2", emptySet()),
     CPCL("CPCL", emptySet()),
+    ESC_P("Epson ESC/P", emptySet()),
+    IBM_PROPRINTER("IBM ProPrinter", emptySet()),
+    HPGL2("HP-GL/2", emptySet()),
     XPS("XPS", setOf("application/oxps", "application/vnd.ms-xpsdocument"));
 
     fun isAdvertisedBy(mimeTypes: Set<String>): Boolean {

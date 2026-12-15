@@ -14,10 +14,14 @@ data class PrinterCapabilityProfile(
     val colorSupported: Boolean? = null,
     val duplexSupported: Boolean? = null,
     val printerState: Int? = null,
-    val printerStateReasons: Set<String> = emptySet()
+    val printerStateReasons: Set<String> = emptySet(),
+    /** Explicitly identified printer languages, e.g. TSPL, CPCL, ESC/P. */
+    val supportedLanguages: Set<String> = emptySet()
 ) {
-    fun advertises(format: PrintFormat): Boolean =
-        format.isAdvertisedBy(documentFormats)
+    fun advertises(format: PrintFormat): Boolean = format.isAdvertisedBy(documentFormats)
+
+    fun supportsLanguage(language: String): Boolean =
+        supportedLanguages.any { it.trim().equals(language.trim(), ignoreCase = true) }
 
     fun supportsResolution(dpiX: Int, dpiY: Int): Boolean {
         if (dpiX <= 0 || dpiY <= 0) return false
@@ -29,8 +33,7 @@ data class PrinterCapabilityProfile(
                 ?: return@any false
             val x = match.groupValues[1].toIntOrNull() ?: return@any false
             val y = match.groupValues[2].toIntOrNull() ?: return@any false
-            val units = match.groupValues[3]
-            val factor = if (units == "dpcm") 2.54 else 1.0
+            val factor = if (match.groupValues[3] == "dpcm") 2.54 else 1.0
             kotlin.math.round(x * factor).toInt() == dpiX &&
                 kotlin.math.round(y * factor).toInt() == dpiY
         }

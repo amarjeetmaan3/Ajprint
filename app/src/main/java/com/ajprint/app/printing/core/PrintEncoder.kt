@@ -3,6 +3,7 @@ package com.ajprint.app.printing.core
 import android.graphics.Bitmap
 import com.ajprint.app.printing.PrintJobSettings
 import java.io.Closeable
+import java.io.InputStream
 import java.io.OutputStream
 
 /** A page source that can render one page at a time to avoid retaining every page bitmap. */
@@ -12,6 +13,9 @@ interface PrintDocumentSource : Closeable {
 
     /** The caller owns and must recycle the returned bitmap. */
     fun renderPage(pageIndex: Int, target: RenderTarget): Bitmap
+
+    /** Original bytes are available only for safe native-format pass-through. */
+    fun openOriginalDocumentStream(): InputStream? = null
 }
 
 data class PrintDocumentMetadata(
@@ -40,8 +44,6 @@ enum class PrintColorMode { MONOCHROME, GRAYSCALE, COLOR }
  */
 interface PrintEncoder {
     val format: PrintFormat
-
-    /** Additional format-specific compatibility check, beyond MIME advertisement. */
     fun canEncodeFor(capabilities: PrinterCapabilityProfile): Boolean
 
     /** Writes a complete print stream. The transport owns and closes [output]. */
