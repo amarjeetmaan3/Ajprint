@@ -22,7 +22,7 @@ data class PrintJobSettings(
 
     // The current USB/Bluetooth ESC/POS transport is monochrome.
     var isColor: Boolean = false,
-    var targetDpi: Int = 300,
+    var targetDpi: Int = 150,
     var thermalWidthDots: Int = 576,
     var rasterDithering: Boolean = true,
     var rasterThreshold: Int = 160
