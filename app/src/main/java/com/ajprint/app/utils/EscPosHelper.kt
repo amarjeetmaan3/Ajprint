@@ -47,7 +47,7 @@ object EscPosHelper {
     /** PCL 5 monochrome raster with explicit resolution and page dimensions. */
     fun bitmapToPclRaster(
         bitmap: Bitmap,
-        dpi: Int = 300,
+        dpi: Int = 150,
         maxWidthDots: Int = 4096,
         threshold: Int = 160,
         dither: Boolean = true
