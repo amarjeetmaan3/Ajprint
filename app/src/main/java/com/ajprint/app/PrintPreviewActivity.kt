@@ -37,6 +37,7 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
 class PrintPreviewActivity : BaseActivity() {
 
     private var allBitmaps: List<Bitmap> = emptyList()
+    private var originalPdfBytes: ByteArray? = null
     private var settings = PrintJobSettings()
     private val selectedPagesSet = mutableSetOf<Int>()
 
@@ -134,11 +135,38 @@ class PrintPreviewActivity : BaseActivity() {
         if (mimeType.startsWith("image/")) {
             decodeImageForPrint(uri)?.let { allBitmaps = listOf(it) }
         } else {
+            if (mimeType.equals("application/pdf", ignoreCase = true)) {
+                originalPdfBytes = readOriginalPdfBytes(uri)
+            }
             allBitmaps = contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
                 PdfRenderHelper(this).renderPdfToBitmaps(pfd)
             } ?: emptyList()
         }
     }
+
+    private fun readOriginalPdfBytes(uri: Uri): ByteArray? {
+        val output = java.io.ByteArrayOutputStream()
+        return try {
+            contentResolver.openInputStream(uri)?.use { input ->
+                val buffer = ByteArray(8192)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    if (output.size() + count > 64 * 1024 * 1024) return null
+                    output.write(buffer, 0, count)
+                }
+            } ?: return null
+            output.toByteArray().takeIf { it.size >= 8 && it.copyOfRange(0, 5).toString(Charsets.US_ASCII) == "%PDF-" }
+        } catch (_: Exception) { null }
+    }
+
+    private fun canSendOriginalPdfUnchanged(): Boolean = originalPdfBytes != null &&
+        settings.isColor && settings.copies == 1 && settings.pageMode == PageMode.ALL &&
+        settings.customRange.isBlank() && settings.selectedPages.isEmpty() && selectedPagesSet.isEmpty() && !settings.reverseOrder &&
+        settings.multiPageMode == MultiPageMode.SINGLE && settings.duplexMode == DuplexMode.ONE_SIDED &&
+        settings.paperSize.equals("A4", ignoreCase = true) && settings.pageScaling == PageScaling.SCALE_TO_FIT &&
+        settings.customScalePercent == 100 && settings.orientation == Orientation.AUTO &&
+        settings.margin == Margin.NORMAL && settings.position == GridPosition.CENTER
 
     /** Bounds large image decoding and flattens transparent pixels onto white for printers. */
     private fun decodeImageForPrint(uri: Uri): Bitmap? {
@@ -456,7 +484,8 @@ class PrintPreviewActivity : BaseActivity() {
                     else -> PrinterTransport.RAW_PDL
                 }
                 WifiPrintEngine(this).printBitmaps(
-                    bitmaps, ip, port, transport, PrinterPrefs.getResource(this), settings.isColor, settings
+                    bitmaps, ip, port, transport, PrinterPrefs.getResource(this), settings.isColor, settings,
+                    if (canSendOriginalPdfUnchanged()) originalPdfBytes else null
                 ) { success, error -> showResult(success, error) }
             }
             "BLUETOOTH" -> {

@@ -170,6 +170,7 @@ class WifiPrintEngine(private val context: Context) {
         resource: String = "/ipp/print",
         isColor: Boolean = false,
         settings: PrintJobSettings = PrintJobSettings(isColor = isColor),
+        originalPdfBytes: ByteArray? = null,
         onDone: (Boolean, String?) -> Unit
     ) {
         Thread {
@@ -208,7 +209,9 @@ class WifiPrintEngine(private val context: Context) {
                                 ipAddress, port, resource, bytes, advertisedMime, secure, settings
                             )
                             PrintFormat.PDF -> submitIppDocument(
-                                ipAddress, port, resource, createPdfDocument(bitmaps, isColor), advertisedMime, secure, settings
+                                ipAddress, port, resource,
+                                originalPdfBytes ?: createPdfDocument(bitmaps, isColor),
+                                advertisedMime, secure, settings
                             )
                             PrintFormat.JPEG -> submitIppDocument(
                                 ipAddress, port, resource,
