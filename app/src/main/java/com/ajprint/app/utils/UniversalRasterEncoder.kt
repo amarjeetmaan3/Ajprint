@@ -201,14 +201,14 @@ object UniversalRasterEncoder {
         while (index < input.size) {
             var run = 1
             while (index + run < input.size && input[index + run] == input[index] && run < 128) run++
-            if (run >= 3) {
+            if (run >= 2) {
                 output.write((1 - run) and 0xFF); output.write(input[index].toInt() and 0xFF); index += run
             } else {
                 val start = index; index += run
                 while (index < input.size && index - start < 128) {
                     var nextRun = 1
                     while (index + nextRun < input.size && input[index + nextRun] == input[index] && nextRun < 128) nextRun++
-                    if (nextRun >= 3 || index - start + nextRun > 128) break
+                    if (nextRun >= 2 || index - start + nextRun > 128) break
                     index += nextRun
                 }
                 val length = index - start; output.write(length - 1); output.write(input, start, length)
