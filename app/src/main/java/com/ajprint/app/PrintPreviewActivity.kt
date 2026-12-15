@@ -130,13 +130,41 @@ class PrintPreviewActivity : BaseActivity() {
         val mimeType = contentResolver.getType(uri) ?: ""
 
         if (mimeType.startsWith("image/")) {
-            contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream)?.let { allBitmaps = listOf(it) }
-            }
+            decodeImageForPrint(uri)?.let { allBitmaps = listOf(it) }
         } else {
             allBitmaps = contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
                 PdfRenderHelper(this).renderPdfToBitmaps(pfd)
             } ?: emptyList()
+        }
+    }
+
+    /** Bounds large image decoding and flattens transparent pixels onto white for printers. */
+    private fun decodeImageForPrint(uri: Uri): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+        val maxPixels = 16_000_000L
+        var sampleSize = 1
+        while ((bounds.outWidth.toLong() / sampleSize) *
+            (bounds.outHeight.toLong() / sampleSize) > maxPixels
+        ) {
+            sampleSize *= 2
+        }
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val decoded = contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, options)
+        } ?: return null
+        return try {
+            com.ajprint.app.utils.UniversalRasterEncoder.normalizeForPrint(decoded).also {
+                if (it !== decoded && !decoded.isRecycled) decoded.recycle()
+            }
+        } catch (e: Exception) {
+            if (!decoded.isRecycled) decoded.recycle()
+            throw e
         }
     }
 
